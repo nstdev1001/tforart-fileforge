@@ -732,6 +732,157 @@ pub async fn retry_task(
         .ok_or_else(|| "retried task could not be loaded".to_owned())
 }
 
+#[tauri::command]
+pub async fn delete_task(
+    task_id: String,
+    app: AppHandle,
+    database: State<'_, Database>,
+    engine: State<'_, TaskEngine>,
+) -> Result<(), String> {
+    let archive_path = {
+        // Holding the controls lock while deleting the row prevents a
+        // concurrent recovery from registering a worker for this task.
+        let controls = engine.controls.write().await;
+        if controls.contains_key(&task_id) {
+            return Err("task is still active; wait for it to finish or fail first".to_owned());
+        }
+        database
+            .delete_inactive_task(&task_id)
+            .map_err(|error| error.to_string())?
+    };
+
+    if let Some(path) = archive_path {
+        let path = PathBuf::from(path);
+        if is_managed_cache_file(&app, &path) {
+            match tokio::fs::remove_file(&path).await {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => eprintln!(
+                    "FileForge could not delete temporary archive {}: {error}",
+                    path.display()
+                ),
+            }
+        }
+    }
+    Ok(())
+}
+
+const MANAGED_CACHE_DIRS: [&str; 2] = ["archives", "downloads"];
+
+#[derive(Debug, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TempStorageUsage {
+    files: u64,
+    bytes: u64,
+}
+
+#[derive(Debug, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct TempCleanupResult {
+    files_deleted: u64,
+    bytes_freed: u64,
+    /// Files kept because an active task owns them or they could not be removed.
+    files_skipped: u64,
+}
+
+#[tauri::command]
+pub async fn get_temp_storage_usage(app: AppHandle) -> Result<TempStorageUsage, String> {
+    let cache_dir = app.path().app_cache_dir().map_err(|error| error.to_string())?;
+    let mut usage = TempStorageUsage::default();
+    for (_, metadata) in list_managed_cache_files(&cache_dir).await {
+        usage.files += 1;
+        usage.bytes += metadata.len();
+    }
+    Ok(usage)
+}
+
+#[tauri::command]
+pub async fn clear_temp_archives(
+    app: AppHandle,
+    engine: State<'_, TaskEngine>,
+) -> Result<TempCleanupResult, String> {
+    let cache_dir = app.path().app_cache_dir().map_err(|error| error.to_string())?;
+    // Holding the controls lock for the whole sweep keeps new or recovered
+    // tasks from starting to write an archive while it is being removed.
+    let controls = engine.controls.read().await;
+    let active_ids: Vec<String> = controls.keys().cloned().collect();
+    let mut result = TempCleanupResult::default();
+    for (path, metadata) in list_managed_cache_files(&cache_dir).await {
+        let owned_by_active_task = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| is_owned_by_any_task(name, &active_ids));
+        if owned_by_active_task {
+            result.files_skipped += 1;
+            continue;
+        }
+        match tokio::fs::remove_file(&path).await {
+            Ok(()) => {
+                result.files_deleted += 1;
+                result.bytes_freed += metadata.len();
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                eprintln!("FileForge could not delete {}: {error}", path.display());
+                result.files_skipped += 1;
+            }
+        }
+    }
+    drop(controls);
+    Ok(result)
+}
+
+/// Cached files are named `{task_id}-{name}`, so the prefix identifies the owner.
+fn is_owned_by_any_task(file_name: &str, task_ids: &[String]) -> bool {
+    task_ids.iter().any(|id| {
+        file_name
+            .strip_prefix(id.as_str())
+            .is_some_and(|rest| rest.starts_with('-'))
+    })
+}
+
+async fn list_managed_cache_files(cache_dir: &Path) -> Vec<(PathBuf, std::fs::Metadata)> {
+    let mut files = Vec::new();
+    for name in MANAGED_CACHE_DIRS {
+        let Ok(mut entries) = tokio::fs::read_dir(cache_dir.join(name)).await else {
+            continue;
+        };
+        while let Ok(Some(entry)) = entries.next_entry().await {
+            // symlink_metadata: never follow links out of the cache folder.
+            if let Ok(metadata) = tokio::fs::symlink_metadata(entry.path()).await {
+                if metadata.is_file() {
+                    files.push((entry.path(), metadata));
+                }
+            }
+        }
+    }
+    files
+}
+
+/// Only files FileForge created in its own archive/download cache may be
+/// removed, so a tampered or legacy `archive_path` can never delete user data.
+fn is_managed_cache_file(app: &AppHandle, path: &Path) -> bool {
+    let Ok(cache_dir) = app.path().app_cache_dir() else {
+        return false;
+    };
+    is_within_cache_dirs(&cache_dir, path)
+}
+
+fn is_within_cache_dirs(cache_dir: &Path, path: &Path) -> bool {
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    let Ok(parent) = parent.canonicalize() else {
+        return false;
+    };
+    MANAGED_CACHE_DIRS.iter().any(|name| {
+        cache_dir
+            .join(name)
+            .canonicalize()
+            .is_ok_and(|managed| parent == managed)
+    })
+}
+
 pub async fn pause_all(app: &AppHandle) -> usize {
     app.state::<TaskEngine>()
         .globally_paused
@@ -2565,6 +2716,55 @@ mod tests {
         assert!(!archive_matches_expected(
             &directory.path().join("missing.zip"),
             9
+        ));
+    }
+
+    #[test]
+    fn cache_files_are_matched_to_their_owning_task_by_prefix() {
+        let ids = vec!["abc".to_owned()];
+        assert!(is_owned_by_any_task("abc-render.zip", &ids));
+        assert!(!is_owned_by_any_task("abcd-render.zip", &ids));
+        assert!(!is_owned_by_any_task("other-render.zip", &ids));
+        assert!(!is_owned_by_any_task("abc-render.zip", &[]));
+    }
+
+    #[tokio::test]
+    async fn managed_cache_listing_only_includes_files_in_cache_folders() {
+        let cache = tempfile::tempdir().expect("temporary cache directory");
+        let archives = cache.path().join("archives");
+        std::fs::create_dir_all(archives.join("nested")).expect("archives dir");
+        std::fs::create_dir_all(cache.path().join("other")).expect("other dir");
+        std::fs::write(archives.join("a-upload.zip"), b"12345").expect("archive");
+        std::fs::write(cache.path().join("other").join("keep.zip"), b"1").expect("other");
+
+        let files = list_managed_cache_files(cache.path()).await;
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].0, archives.join("a-upload.zip"));
+        assert_eq!(files[0].1.len(), 5);
+    }
+
+    #[test]
+    fn only_files_in_managed_cache_folders_are_deletable() {
+        let cache = tempfile::tempdir().expect("temporary cache directory");
+        std::fs::create_dir_all(cache.path().join("archives")).expect("archives dir");
+        std::fs::create_dir_all(cache.path().join("downloads")).expect("downloads dir");
+        std::fs::create_dir_all(cache.path().join("other")).expect("other dir");
+
+        assert!(is_within_cache_dirs(
+            cache.path(),
+            &cache.path().join("archives").join("task-upload.zip")
+        ));
+        assert!(is_within_cache_dirs(
+            cache.path(),
+            &cache.path().join("downloads").join("task-download.zip")
+        ));
+        assert!(!is_within_cache_dirs(
+            cache.path(),
+            &cache.path().join("other").join("user.zip")
+        ));
+        assert!(!is_within_cache_dirs(
+            cache.path(),
+            &cache.path().join("archives").join("..").join("other").join("user.zip")
         ));
     }
 }

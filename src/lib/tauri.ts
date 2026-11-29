@@ -8,7 +8,7 @@ import type {
   GoogleAuthStatus,
   OAuthLoginResult,
 } from "@/types/drive";
-import type { DatabaseHealth, DiskSpace } from "@/types/system";
+import type { DatabaseHealth, DiskSpace, TempCleanupResult, TempStorageUsage } from "@/types/system";
 import type { FolderWatcher, Task, TaskLog, WorkerPoolConfig } from "@/types/task";
 
 export interface SevenZipStatus {
@@ -234,4 +234,18 @@ export async function resumeTask(taskId: string): Promise<Task> {
 
 export async function retryTask(taskId: string): Promise<Task> {
   return invoke<Task>("retry_task", { taskId });
+}
+
+/** Deletes an inactive task and its temporary ZIP from the local cache. */
+export async function deleteTask(taskId: string): Promise<void> {
+  return invoke<void>("delete_task", { taskId });
+}
+
+export async function getTempStorageUsage(): Promise<TempStorageUsage> {
+  return invoke<TempStorageUsage>("get_temp_storage_usage");
+}
+
+/** Removes every cached ZIP that no active task is currently using. */
+export async function clearTempArchives(): Promise<TempCleanupResult> {
+  return invoke<TempCleanupResult>("clear_temp_archives");
 }

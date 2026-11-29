@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TaskCard } from "@/components/tasks/task-card";
-import { openFolder, retryTask } from "@/lib/tauri";
+import { deleteTask, openFolder, retryTask } from "@/lib/tauri";
 import { folderWatcherToTask } from "@/lib/task-utils";
 import { useAppStore } from "@/store/app-store";
 import { TASK_STATUSES, taskStatusLabel, type FolderWatcher, type Task, type TaskStatus } from "@/types/task";
@@ -14,6 +14,7 @@ vi.mock("@/lib/tauri", async (importOriginal) => ({
   pauseTask: vi.fn(),
   resumeTask: vi.fn(),
   retryTask: vi.fn(),
+  deleteTask: vi.fn(),
 }));
 
 function createTask(status: TaskStatus): Task {
@@ -204,15 +205,39 @@ describe("TaskCard", () => {
       task.kind = kind;
       if (kind === "download-extract") task.destinationPath = "C:\\Projects\\example";
       useAppStore.setState({ tasks: [task], removedTaskIds: [] });
+      vi.mocked(deleteTask).mockResolvedValue(undefined);
 
       render(<TaskCard task={task} />);
       await userEvent.click(screen.getByRole("button", { name: `More options for ${task.name}` }));
       await userEvent.click(screen.getByRole("menuitem", { name: "Delete task" }));
 
-      expect(useAppStore.getState().tasks).toEqual([]);
+      expect(deleteTask).toHaveBeenCalledWith(task.id);
+      await waitFor(() => expect(useAppStore.getState().tasks).toEqual([]));
       expect(useAppStore.getState().removedTaskIds).toContain(task.id);
     },
   );
+
+  it("keeps a task visible and shows the error when backend deletion fails", async () => {
+    const task = createTask("failed");
+    task.id = "delete-fails";
+    useAppStore.setState({ tasks: [task], removedTaskIds: [] });
+    vi.mocked(deleteTask).mockRejectedValue(new Error("task is still active"));
+
+    render(<TaskCard task={task} />);
+    await userEvent.click(screen.getByRole("button", { name: `More options for ${task.name}` }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete task" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("task is still active");
+    expect(useAppStore.getState().tasks).toEqual([task]);
+  });
+
+  it("disables deleting a running task", async () => {
+    const task = createTask("running");
+    render(<TaskCard task={task} />);
+    await userEvent.click(screen.getByRole("button", { name: `More options for ${task.name}` }));
+
+    expect(screen.getByRole("menuitem", { name: "Delete task" })).toBeDisabled();
+  });
 
   it("renders watcher counts and copies its folder link while running", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);

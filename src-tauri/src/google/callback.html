@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{HEADING}}</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --background: oklch(0.99 0 0);
+    --foreground: oklch(0.2 0 0);
+    --card: oklch(0.965 0 0);
+    --muted-foreground: oklch(0.5 0 0);
+    --border: oklch(0.89 0 0);
+    --primary: #2c5745;
+    --accent: #2c5745;
+    --accent-soft: color-mix(in oklch, #2c5745 12%, transparent);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: oklch(0.15 0 0);
+      --foreground: oklch(0.96 0 0);
+      --card: oklch(0.19 0 0);
+      --muted-foreground: oklch(0.7 0 0);
+      --border: oklch(0.75 0.15 160 / 0.2);
+      --primary: oklch(0.75 0.15 160);
+      --accent: oklch(0.75 0.15 160);
+      --accent-soft: oklch(0.75 0.15 160 / 0.14);
+    }
+  }
+  .error {
+    --accent: oklch(0.577 0.245 27.325);
+    --accent-soft: oklch(0.577 0.245 27.325 / 0.12);
+  }
+  @media (prefers-color-scheme: dark) {
+    .error {
+      --accent: oklch(0.704 0.191 22.216);
+      --accent-soft: oklch(0.704 0.191 22.216 / 0.16);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .card {
+    width: 100%;
+    max-width: 440px;
+    padding: 40px 36px 32px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px rgb(0 0 0 / 0.06);
+    text-align: center;
+    animation: rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .badge {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 20px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .badge svg { width: 32px; height: 32px; }
+  h1 {
+    margin: 0 0 8px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
+  p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+  .footer {
+    margin-top: 28px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+    color: var(--muted-foreground);
+  }
+  .footer strong { color: var(--primary); font-weight: 600; }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .card { animation: none; }
+  }
+</style>
+</head>
+<body class="{{STATE}}">
+  <main class="card">
+    <div class="badge" aria-hidden="true">{{ICON}}</div>
+    <h1>{{HEADING}}</h1>
+    <p>{{MESSAGE}}</p>
+    <div class="footer"><strong>Tforart FileForge</strong> · Google Drive</div>
+  </main>
+</body>
+</html>

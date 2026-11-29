@@ -25,7 +25,14 @@ import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { isWatcherAggregateTask, isWatcherChildTask } from "@/lib/task-utils";
 import { cn, formatBytes, formatRelativeTime } from "@/lib/utils";
-import { isOpenFolderError, openFolder, pauseTask, resumeTask, retryTask } from "@/lib/tauri";
+import {
+  deleteTask as deleteTaskCommand,
+  isOpenFolderError,
+  openFolder,
+  pauseTask,
+  resumeTask,
+  retryTask,
+} from "@/lib/tauri";
 import { useAppStore } from "@/store/app-store";
 import { taskStageLabel, taskStatusLabel, type Task, type TaskStatus } from "@/types/task";
 
@@ -71,7 +78,11 @@ export function TaskCard({ task }: { task: Task }) {
     !isWatcherAggregate && (task.status === "running" || task.status === "paused");
   const canRetry =
     task.status === "failed" && !isWatcherAggregate && !isWatcherChildTask(task);
-  const displayProgress = task.status === "completed" ? 100 : task.progress;
+  const deleteBlocked =
+    !isWatcherAggregate &&
+    !isWatcherChildTask(task) &&
+    (task.status === "queued" || task.status === "running" || task.status === "paused");
+  const displayProgress =task.status === "completed" ? 100 : task.progress;
   const showCopyLink =
     task.status === "completed" && task.kind === "compress-upload" && Boolean(task.driveWebViewLink);
   const trackedFolderName = isWatcherAggregate ? folderNameFromPath(task.sourcePath) : undefined;
@@ -158,9 +169,24 @@ export function TaskCard({ task }: { task: Task }) {
     menuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
   }
 
-  function deleteTask() {
+  async function deleteTask() {
     setMenuOpen(false);
-    removeTask(task.id);
+    setActionError(null);
+    // Watcher aggregates and their child uploads are owned by the watcher
+    // lifecycle; only standalone tasks have a persisted row and cached ZIP.
+    if (isWatcherAggregate || isWatcherChildTask(task)) {
+      removeTask(task.id);
+      return;
+    }
+    setControlBusy(true);
+    try {
+      await deleteTaskCommand(task.id);
+      removeTask(task.id);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setControlBusy(false);
+    }
   }
 
   return (
@@ -248,7 +274,9 @@ export function TaskCard({ task }: { task: Task }) {
                     <button
                       type="button"
                       role="menuitem"
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-destructive outline-none transition-colors hover:bg-destructive/10 focus:bg-destructive/10"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-destructive outline-none transition-colors hover:bg-destructive/10 focus:bg-destructive/10 disabled:pointer-events-none disabled:opacity-50"
+                      disabled={controlBusy || deleteBlocked}
+                      title={deleteBlocked ? "Wait for the task to finish or fail before deleting it" : undefined}
                       onClick={deleteTask}
                     >
                       <Trash2 className="size-3.5" />

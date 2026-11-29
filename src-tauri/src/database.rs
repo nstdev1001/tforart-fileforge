@@ -118,6 +118,8 @@ pub enum DatabaseError {
     Poisoned,
     #[error("task '{0}' is not in a state that can be claimed")]
     TaskNotClaimable(String),
+    #[error("task '{0}' is still active or does not exist")]
+    TaskNotDeletable(String),
     #[error("watcher '{0}' is not watching and cannot enter draining")]
     WatcherNotDrainable(String),
 }
@@ -717,6 +719,28 @@ impl Database {
         Ok(())
     }
 
+    /// Deletes a task that no worker owns and returns its temporary archive
+    /// path so the caller can remove the file. Active tasks are rejected so a
+    /// running worker never loses its row or archive underneath it.
+    pub fn delete_inactive_task(&self, task_id: &str) -> Result<Option<String>, DatabaseError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        let archive_path = transaction
+            .query_row(
+                "SELECT archive_path FROM tasks
+                 WHERE id = ?1
+                   AND status IN ('failed', 'completed', 'stopped', 'waiting_for_network')
+                   AND task_type IN ('compress_upload', 'download_extract')",
+                [task_id],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .optional()?
+            .ok_or_else(|| DatabaseError::TaskNotDeletable(task_id.to_owned()))?;
+        transaction.execute("DELETE FROM tasks WHERE id = ?1", [task_id])?;
+        transaction.commit()?;
+        Ok(archive_path)
+    }
+
     pub fn claim_failed_task(&self, task_id: &str) -> Result<RecoverableTask, DatabaseError> {
         self.claim_task(task_id, "failed", false)
     }
@@ -1160,6 +1184,63 @@ mod tests {
             .expect("restore FK enforcement");
 
         assert!(apply_migrations(&mut connection).is_err());
+    }
+
+    #[test]
+    fn only_inactive_tasks_are_deleted_and_their_archive_path_is_returned() {
+        let directory = tempfile::tempdir().expect("temporary database directory");
+        let database = Database::open(directory.path().join("delete.db")).expect("database");
+        for id in ["failed-task", "running-task"] {
+            database
+                .create_compress_upload_task(
+                    id,
+                    "Upload",
+                    "C:\\source",
+                    "root",
+                    42,
+                    r#"{"sourcePath":"C:\\source","driveFolderId":"root","archiveName":"sample.zip","makePublic":true}"#,
+                )
+                .expect("create task");
+        }
+        {
+            let connection = database.connection().expect("connection");
+            connection
+                .execute(
+                    "UPDATE tasks SET status = 'failed', archive_path = 'C:\\cache\\failed.zip'
+                     WHERE id = 'failed-task'",
+                    [],
+                )
+                .expect("fail task");
+            connection
+                .execute(
+                    "UPDATE tasks SET status = 'running' WHERE id = 'running-task'",
+                    [],
+                )
+                .expect("run task");
+            connection
+                .execute(
+                    "INSERT INTO logs (task_id, level, event, message)
+                     VALUES ('failed-task', 'error', 'task.failed', 'boom')",
+                    [],
+                )
+                .expect("insert log");
+        }
+
+        assert_eq!(
+            database
+                .delete_inactive_task("failed-task")
+                .expect("delete failed task")
+                .as_deref(),
+            Some("C:\\cache\\failed.zip")
+        );
+        assert!(database.list_task_logs("failed-task").expect("logs").is_empty());
+        assert!(matches!(
+            database.delete_inactive_task("running-task"),
+            Err(DatabaseError::TaskNotDeletable(_))
+        ));
+        let remaining = database.list_tasks().expect("remaining tasks");
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].id, "running-task");
     }
 
     #[test]

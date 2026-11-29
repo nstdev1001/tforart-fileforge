@@ -281,24 +281,12 @@ async fn receive_callback(
         .ok_or(OAuthError::MissingCode)?;
     let result = parse_callback_target(target, expected_state);
 
-    let (status, heading, message) = if result.is_ok() {
-        (
-            "200 OK",
-            "Tforart FileForge is connected",
-            "You can close this browser tab and return to the application.",
-        )
+    let body = render_callback_page(result.is_ok());
+    let status = if result.is_ok() {
+        "200 OK"
     } else {
-        (
-            "400 Bad Request",
-            "Tforart FileForge could not connect",
-            "Return to Tforart FileForge and try the Google Drive connection again.",
-        )
+        "400 Bad Request"
     };
-    let body = format!(
-        "<!doctype html><html><head><meta charset=\"utf-8\"><title>{heading}</title></head>\
-         <body style=\"font-family:Segoe UI,sans-serif;max-width:560px;margin:80px auto;padding:24px;\
-         color:#172019\"><h1>{heading}</h1><p>{message}</p></body></html>"
-    );
     let response = format!(
         "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\n\
          Content-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{body}",
@@ -308,6 +296,37 @@ async fn receive_callback(
     stream.shutdown().await?;
 
     result
+}
+
+const CALLBACK_PAGE: &str = include_str!("callback.html");
+const ICON_SUCCESS: &str = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" \
+    stroke-width=\"2.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12.5l4.5 4.5L19 7.5\"/></svg>";
+const ICON_ERROR: &str = "<svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" \
+    stroke-width=\"2.25\" stroke-linecap=\"round\"><path d=\"M7 7l10 10M17 7L7 17\"/></svg>";
+
+/// Renders the page shown in the browser after Google redirects back to the loopback listener.
+/// All substituted values are static strings, so no HTML escaping is needed.
+fn render_callback_page(success: bool) -> String {
+    let (state, icon, heading, message) = if success {
+        (
+            "success",
+            ICON_SUCCESS,
+            "Google Drive connected",
+            "Tforart FileForge is now linked to your Google account. You can close this tab and return to the app.",
+        )
+    } else {
+        (
+            "error",
+            ICON_ERROR,
+            "Couldn't connect Google Drive",
+            "Return to Tforart FileForge and try connecting Google Drive again.",
+        )
+    };
+    CALLBACK_PAGE
+        .replace("{{STATE}}", state)
+        .replace("{{ICON}}", icon)
+        .replace("{{HEADING}}", heading)
+        .replace("{{MESSAGE}}", message)
 }
 
 fn parse_callback_target(target: &str, expected_state: &str) -> Result<String, OAuthError> {
