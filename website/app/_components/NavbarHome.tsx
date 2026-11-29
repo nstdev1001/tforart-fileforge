@@ -217,7 +217,9 @@ export default function NavbarHome() {
                   Điều khoản dịch vụ (Terms)
                 </Link>
                 <Link
-                  href="mailto:lienhe@tforart.vn"
+                  href="https://contact.tforart.vn/"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   onClick={() => setMobileMenuOpen(false)}
                   className="flex items-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-100 hover:text-black"
                 >

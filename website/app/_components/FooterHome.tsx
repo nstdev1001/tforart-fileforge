@@ -112,7 +112,9 @@ export default function FooterHome() {
               Điều khoản dịch vụ (Terms)
             </Link>
             <Link
-              href="mailto:lienhe@tforart.vn"
+              href="https://contact.tforart.vn/"
+              target="_blank"
+              rel="noopener noreferrer"
               className="!text-gray-500 transition-colors hover:!text-gray-900"
             >
               Liên hệ (Contact)
