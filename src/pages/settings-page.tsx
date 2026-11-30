@@ -133,7 +133,7 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent className="grid gap-5 pt-5 sm:grid-cols-2">
           <label className="space-y-2 text-xs font-semibold">
-            Concurrent uploads
+            <span className="block">Concurrent uploads</span>
             <Input type="number" min={1} max={10} {...register("concurrentUploads", { valueAsNumber: true })} />
             {errors.concurrentUploads ? <span className="block font-normal text-red-600">Choose a value from 1 to 10.</span> : null}
           </label>
