@@ -8,6 +8,7 @@ import {
   Ellipsis,
   Eye,
   FolderOpen,
+  LoaderCircle,
   Pause,
   Play,
   RotateCcw,
@@ -41,7 +42,7 @@ const statusAppearance: Record<
   { badge: "neutral" | "info" | "warning" | "danger" | "success"; icon: typeof Clock3; color: string }
 > = {
   queued: { badge: "neutral", icon: Clock3, color: "bg-muted-foreground" },
-  running: { badge: "info", icon: Play, color: "bg-primary" },
+  running: { badge: "info", icon: LoaderCircle, color: "bg-primary" },
   waiting_for_network: { badge: "warning", icon: WifiOff, color: "bg-amber-500" },
   paused: { badge: "warning", icon: Pause, color: "bg-amber-500" },
   stopped: { badge: "neutral", icon: Square, color: "bg-muted-foreground" },
@@ -300,7 +301,7 @@ export function TaskCard({ task }: { task: Task }) {
                 </Button>
               ) : null}
               <Badge variant={appearance.badge}>
-                <StatusIcon className="mr-1 size-3" />
+                <StatusIcon className={cn("mr-1 size-3", task.status === "running" && "animate-spin")} />
                 {taskStatusLabel[task.status]}
               </Badge>
               <div ref={menuRef} className="relative">
