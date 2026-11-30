@@ -13,6 +13,7 @@ import {
   ExternalLink
 } from "lucide-react";
 import Link from "next/link";
+import { CONTACT_URL } from "@/app/_lib/contact";
 
 export default function TermsPage() {
   return (
@@ -146,7 +147,7 @@ export default function TermsPage() {
                 Mọi thắc mắc hoặc yêu cầu hỗ trợ pháp lý về điều khoản dịch vụ, xin gửi thư điện tử về:
               </p>
               <div className="mt-3 rounded-2xl bg-gray-50 p-5 border border-gray-200/80 text-sm space-y-1.5">
-                <p><strong>Bộ phận hỗ trợ Tforart:</strong> <Link href="https://contact.tforart.vn/" target="_blank" rel="noopener noreferrer" className="text-emerald-700 font-semibold underline">contact.tforart.vn</Link></p>
+                <p><strong>Bộ phận hỗ trợ Tforart:</strong> <Link href={CONTACT_URL} target="_blank" rel="noopener noreferrer" className="text-emerald-700 font-semibold underline">contact.tforart.vn</Link></p>
                 <p><strong>Trang chủ hệ sinh thái:</strong> <Link href="https://tforart.vn" target="_blank" rel="noopener noreferrer" className="text-emerald-700 underline">https://tforart.vn</Link></p>
               </div>
             </section>
