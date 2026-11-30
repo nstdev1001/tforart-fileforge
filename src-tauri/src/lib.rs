@@ -76,6 +76,7 @@ pub fn run() {
             task_engine::start_download_extract,
             task_engine::pause_task,
             task_engine::resume_task,
+            task_engine::stop_task,
             task_engine::retry_task,
             task_engine::delete_task,
             task_engine::get_temp_storage_usage,

@@ -191,7 +191,10 @@ pub async fn compress_folder(
         .arg("-y")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        // A stopped or deleted task drops this future; the 7-Zip process
+        // must die with it so it stops writing and releases the archive.
+        .kill_on_drop(true);
     configure_no_window(&mut command);
 
     let mut child = command.spawn()?;
@@ -238,7 +241,10 @@ pub async fn inspect_archive(
         .arg(archive)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        // A stopped or deleted task drops this future; the 7-Zip process
+        // must die with it so it stops writing and releases the archive.
+        .kill_on_drop(true);
     configure_no_window(&mut command);
     let output = command.output().await?;
     if !output.status.success() {
@@ -265,7 +271,10 @@ pub async fn extract_archive(
         .arg("-y")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        // A stopped or deleted task drops this future; the 7-Zip process
+        // must die with it so it stops writing and releases the archive.
+        .kill_on_drop(true);
     configure_no_window(&mut command);
 
     let mut child = command.spawn()?;

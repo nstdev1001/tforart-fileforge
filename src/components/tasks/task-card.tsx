@@ -33,6 +33,7 @@ import {
   pauseTask,
   resumeTask,
   retryTask,
+  stopTask,
 } from "@/lib/tauri";
 import { useAppStore } from "@/store/app-store";
 import { taskStageLabel, taskStatusLabel, type Task, type TaskStatus } from "@/types/task";
@@ -131,6 +132,7 @@ function compressUploadPhases(task: Task): TaskPhase[] {
 export function TaskCard({ task }: { task: Task }) {
   const [controlBusy, setControlBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [copied, setCopied] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [missingFolderPath, setMissingFolderPath] = useState<string | null>(null);
@@ -141,14 +143,19 @@ export function TaskCard({ task }: { task: Task }) {
   const StatusIcon = appearance.icon;
   const KindIcon = kindIcon[task.kind] ?? Archive;
   const isWatcherAggregate = isWatcherAggregateTask(task);
+  const isStandaloneTask = !isWatcherAggregate && !isWatcherChildTask(task);
   const canTogglePause =
     !isWatcherAggregate && (task.status === "running" || task.status === "paused");
+  const canStop =
+    isStandaloneTask &&
+    (task.status === "queued" ||
+      task.status === "running" ||
+      task.status === "paused" ||
+      task.status === "waiting_for_network");
   const canRetry =
-    task.status === "failed" && !isWatcherAggregate && !isWatcherChildTask(task);
-  const deleteBlocked =
-    !isWatcherAggregate &&
-    !isWatcherChildTask(task) &&
-    (task.status === "queued" || task.status === "running" || task.status === "paused");
+    isStandaloneTask && (task.status === "failed" || task.status === "stopped");
+  // Deleting an active task cancels its compression/transfer, so ask once.
+  const deleteNeedsConfirm = canStop;
   const displayProgress =task.status === "completed" ? 100 : task.progress;
   const showCopyLink =
     task.status === "completed" && task.kind === "compress-upload" && Boolean(task.driveWebViewLink);
@@ -158,7 +165,10 @@ export function TaskCard({ task }: { task: Task }) {
   const driveFolderName = task.driveFolderName ?? "Unknown folder";
 
   useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen) {
+      setConfirmingDelete(false);
+      return;
+    }
 
     function closeOnOutsidePointer(event: PointerEvent) {
       if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
@@ -180,8 +190,23 @@ export function TaskCard({ task }: { task: Task }) {
 
   async function togglePause() {
     setControlBusy(true);
+    setActionError(null);
     try {
       upsertTask(task.status === "paused" ? await resumeTask(task.id) : await pauseTask(task.id));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setControlBusy(false);
+    }
+  }
+
+  async function stop() {
+    setControlBusy(true);
+    setActionError(null);
+    try {
+      upsertTask(await stopTask(task.id));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
     } finally {
       setControlBusy(false);
     }
@@ -189,8 +214,11 @@ export function TaskCard({ task }: { task: Task }) {
 
   async function retry() {
     setControlBusy(true);
+    setActionError(null);
     try {
       upsertTask(await retryTask(task.id));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
     } finally {
       setControlBusy(false);
     }
@@ -239,6 +267,10 @@ export function TaskCard({ task }: { task: Task }) {
   }
 
   async function deleteTask() {
+    if (deleteNeedsConfirm && !confirmingDelete) {
+      setConfirmingDelete(true);
+      return;
+    }
     setMenuOpen(false);
     setActionError(null);
     // Watcher aggregates and their child uploads are owned by the watcher
@@ -350,12 +382,12 @@ export function TaskCard({ task }: { task: Task }) {
                       type="button"
                       role="menuitem"
                       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-destructive outline-none transition-colors hover:bg-destructive/10 focus:bg-destructive/10 disabled:pointer-events-none disabled:opacity-50"
-                      disabled={controlBusy || deleteBlocked}
-                      title={deleteBlocked ? "Wait for the task to finish or fail before deleting it" : undefined}
+                      disabled={controlBusy}
+                      title={confirmingDelete ? "This stops the task and deletes its temporary ZIP" : undefined}
                       onClick={deleteTask}
                     >
                       <Trash2 className="size-3.5" />
-                      Delete task
+                      {confirmingDelete ? "Stop & delete task" : "Delete task"}
                     </button>
                   </div>
                 ) : null}
@@ -443,12 +475,17 @@ export function TaskCard({ task }: { task: Task }) {
               </Button>
             </div>
           ) : null}
-          {(canTogglePause || canRetry) ? (
+          {(canTogglePause || canStop || canRetry) ? (
             <div className="mt-3 flex justify-end gap-2 border-t border-border/60 pt-3">
               {canTogglePause ? (
                 <Button variant="outline" size="sm" className="h-7" disabled={controlBusy} onClick={togglePause}>
                   {task.status === "paused" ? <Play className="size-3" /> : <Pause className="size-3" />}
                   {task.status === "paused" ? "Resume" : "Pause"}
+                </Button>
+              ) : null}
+              {canStop ? (
+                <Button variant="outline" size="sm" className="h-7" disabled={controlBusy} onClick={stop}>
+                  <Square className="size-3" /> Stop
                 </Button>
               ) : null}
               {canRetry ? (

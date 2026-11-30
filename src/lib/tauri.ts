@@ -232,11 +232,15 @@ export async function resumeTask(taskId: string): Promise<Task> {
   return invoke<Task>("resume_task", { taskId });
 }
 
+export async function stopTask(taskId: string): Promise<Task> {
+  return invoke<Task>("stop_task", { taskId });
+}
+
 export async function retryTask(taskId: string): Promise<Task> {
   return invoke<Task>("retry_task", { taskId });
 }
 
-/** Deletes an inactive task and its temporary ZIP from the local cache. */
+/** Stops an active task if needed, then deletes it and any cached/partial ZIP. */
 export async function deleteTask(taskId: string): Promise<void> {
   return invoke<void>("delete_task", { taskId });
 }

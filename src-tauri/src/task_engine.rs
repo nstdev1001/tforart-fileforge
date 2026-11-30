@@ -72,6 +72,69 @@ impl PauseGate {
     }
 }
 
+/// Lets a user stop a worker at any await point. The worker future is dropped
+/// when `requested` fires, which kills 7-Zip (`kill_on_drop`) and aborts any
+/// in-flight HTTP transfer; `finished` tells the caller cleanup is complete.
+struct CancelSignal {
+    requested: AtomicBool,
+    finished: AtomicBool,
+    /// Set when the stop is part of a delete: the UI is not notified.
+    silent: AtomicBool,
+    notify: Notify,
+}
+
+impl CancelSignal {
+    fn new() -> Self {
+        Self {
+            requested: AtomicBool::new(false),
+            finished: AtomicBool::new(false),
+            silent: AtomicBool::new(false),
+            notify: Notify::new(),
+        }
+    }
+
+    fn request(&self) {
+        self.requested.store(true, Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+
+    fn request_silent(&self) {
+        self.silent.store(true, Ordering::SeqCst);
+        self.request();
+    }
+
+    fn is_silent(&self) -> bool {
+        self.silent.load(Ordering::SeqCst)
+    }
+
+    fn mark_finished(&self) {
+        self.finished.store(true, Ordering::SeqCst);
+        self.notify.notify_waiters();
+    }
+
+    async fn wait_for(&self, flag: &AtomicBool) {
+        loop {
+            let notified = self.notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if flag.load(Ordering::SeqCst) {
+                return;
+            }
+            notified.await;
+        }
+    }
+
+    async fn requested(&self) {
+        self.wait_for(&self.requested).await;
+    }
+
+    async fn finished(&self) {
+        self.wait_for(&self.finished).await;
+    }
+}
+
+const STOP_TIMEOUT: Duration = Duration::from_secs(20);
+
 struct TaskRuntime {
     record: TaskRecord,
     archive_path: Option<String>,
@@ -81,6 +144,21 @@ struct TaskRuntime {
 struct TaskControl {
     gate: Arc<PauseGate>,
     runtime: Arc<StdMutex<TaskRuntime>>,
+    cancel: CancelSignal,
+}
+
+impl TaskControl {
+    fn new(paused: bool, runtime: TaskRuntime) -> Self {
+        Self {
+            gate: Arc::new(if paused {
+                PauseGate::new_paused()
+            } else {
+                PauseGate::new()
+            }),
+            runtime: Arc::new(StdMutex::new(runtime)),
+            cancel: CancelSignal::new(),
+        }
+    }
 }
 
 pub struct TaskEngine {
@@ -351,18 +429,14 @@ pub async fn start_compress_upload(
         .into_iter()
         .find(|task| task.id == task_id)
         .ok_or_else(|| "created task could not be loaded".to_owned())?;
-    let control = Arc::new(TaskControl {
-        gate: Arc::new(if engine.globally_paused.load(Ordering::SeqCst) {
-            PauseGate::new_paused()
-        } else {
-            PauseGate::new()
-        }),
-        runtime: Arc::new(StdMutex::new(TaskRuntime {
+    let control = Arc::new(TaskControl::new(
+        engine.globally_paused.load(Ordering::SeqCst),
+        TaskRuntime {
             record: record.clone(),
             archive_path: Some(archive_path.to_string_lossy().into_owned()),
             session_uri: None,
-        })),
-    });
+        },
+    ));
     engine
         .controls
         .write()
@@ -493,18 +567,14 @@ pub async fn start_download_extract(
         .into_iter()
         .find(|task| task.id == task_id)
         .ok_or_else(|| "created task could not be loaded".to_owned())?;
-    let control = Arc::new(TaskControl {
-        gate: Arc::new(if engine.globally_paused.load(Ordering::SeqCst) {
-            PauseGate::new_paused()
-        } else {
-            PauseGate::new()
-        }),
-        runtime: Arc::new(StdMutex::new(TaskRuntime {
+    let control = Arc::new(TaskControl::new(
+        engine.globally_paused.load(Ordering::SeqCst),
+        TaskRuntime {
             record: record.clone(),
             archive_path: Some(download_path.to_string_lossy().into_owned()),
             session_uri: None,
-        })),
-    });
+        },
+    ));
     engine
         .controls
         .write()
@@ -575,24 +645,16 @@ pub async fn enqueue_watch_upload(
             &options_json,
         )
         .map_err(|error| error.to_string())?;
-    let control = Arc::new(TaskControl {
-        gate: Arc::new(
-            if app
-                .state::<TaskEngine>()
-                .globally_paused
-                .load(Ordering::SeqCst)
-            {
-                PauseGate::new_paused()
-            } else {
-                PauseGate::new()
-            },
-        ),
-        runtime: Arc::new(StdMutex::new(TaskRuntime {
+    let control = Arc::new(TaskControl::new(
+        app.state::<TaskEngine>()
+            .globally_paused
+            .load(Ordering::SeqCst),
+        TaskRuntime {
             record: record.clone(),
             archive_path: None,
             session_uri: None,
-        })),
-    });
+        },
+    ));
     let pool = {
         let engine = app.state::<TaskEngine>();
         engine
@@ -688,6 +750,42 @@ pub async fn resume_task(
 }
 
 #[tauri::command]
+pub async fn stop_task(
+    task_id: String,
+    app: AppHandle,
+    database: State<'_, Database>,
+    engine: State<'_, TaskEngine>,
+) -> Result<TaskRecord, String> {
+    if let Some(control) = cancel_active_worker(&engine, &task_id).await? {
+        return snapshot(&control.runtime);
+    }
+
+    let stopped = {
+        let controls = engine.controls.write().await;
+        if controls.contains_key(&task_id) {
+            drop(controls);
+            if let Some(control) = cancel_active_worker(&engine, &task_id).await? {
+                return snapshot(&control.runtime);
+            }
+            None
+        } else {
+            database
+                .stop_waiting_task(&task_id)
+                .map_err(|error| error.to_string())?
+        }
+    };
+
+    let Some(record) = stopped else {
+        return Err("task is not currently active".to_owned());
+    };
+    let _ = app.emit("task-progress", &record);
+    database
+        .append_log(&task_id, "info", "task.stopped", "Task stopped by user")
+        .map_err(|error| error.to_string())?;
+    Ok(record)
+}
+
+#[tauri::command]
 pub async fn retry_task(
     task_id: String,
     app: AppHandle,
@@ -699,7 +797,7 @@ pub async fn retry_task(
     }
 
     let task = database
-        .claim_failed_task(&task_id)
+        .claim_retryable_task(&task_id)
         .map_err(|error| error.to_string())?;
     let task_name = task.record.name.clone();
     let watcher_id = task.watcher_id.clone();
@@ -708,7 +806,7 @@ pub async fn retry_task(
         &task_id,
         "info",
         "task.retry_requested",
-        "Failed task was queued for retry",
+        "Task was queued for retry",
     );
 
     if let Err(error) = recover_task(&app, task).await {
@@ -739,32 +837,67 @@ pub async fn delete_task(
     database: State<'_, Database>,
     engine: State<'_, TaskEngine>,
 ) -> Result<(), String> {
-    let archive_path = {
+    let mut known_paths = Vec::new();
+    // Stop any active worker first so 7-Zip/HTTP handles are released before
+    // we remove the database row and any temporary or partial ZIP archive.
+    // The stop is silent: the row is persisted as stopped (so it becomes
+    // deletable) but no `task-progress` event is emitted for a task that is
+    // about to disappear from the UI.
+    let archive_path = loop {
+        if let Some(control) = cancel_active_worker_with(&engine, &task_id, true).await? {
+            if let Ok(runtime) = control.runtime.lock() {
+                if let Some(path) = runtime.archive_path.as_ref() {
+                    known_paths.push(PathBuf::from(path));
+                }
+            }
+        }
+
         // Holding the controls lock while deleting the row prevents a
         // concurrent recovery from registering a worker for this task.
         let controls = engine.controls.write().await;
         if controls.contains_key(&task_id) {
-            return Err("task is still active; wait for it to finish or fail first".to_owned());
+            drop(controls);
+            continue;
         }
-        database
+        break database
             .delete_inactive_task(&task_id)
-            .map_err(|error| error.to_string())?
+            .map_err(|error| error.to_string())?;
     };
 
     if let Some(path) = archive_path {
-        let path = PathBuf::from(path);
-        if is_managed_cache_file(&app, &path) {
-            match tokio::fs::remove_file(&path).await {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(error) => eprintln!(
-                    "FileForge could not delete temporary archive {}: {error}",
-                    path.display()
-                ),
-            }
-        }
+        known_paths.push(PathBuf::from(path));
     }
+    known_paths.sort();
+    known_paths.dedup();
+    remove_task_cache_files(&app, &task_id, &known_paths).await;
     Ok(())
+}
+
+async fn cancel_active_worker(
+    engine: &TaskEngine,
+    task_id: &str,
+) -> Result<Option<Arc<TaskControl>>, String> {
+    cancel_active_worker_with(engine, task_id, false).await
+}
+
+async fn cancel_active_worker_with(
+    engine: &TaskEngine,
+    task_id: &str,
+    silent: bool,
+) -> Result<Option<Arc<TaskControl>>, String> {
+    let control = engine.controls.read().await.get(task_id).cloned();
+    let Some(control) = control else {
+        return Ok(None);
+    };
+    if silent {
+        control.cancel.request_silent();
+    } else {
+        control.cancel.request();
+    }
+    tokio::time::timeout(STOP_TIMEOUT, control.cancel.finished())
+        .await
+        .map_err(|_| "timed out waiting for task to stop".to_owned())?;
+    Ok(Some(control))
 }
 
 const MANAGED_CACHE_DIRS: [&str; 2] = ["archives", "downloads"];
@@ -866,6 +999,67 @@ fn is_managed_cache_file(app: &AppHandle, path: &Path) -> bool {
         return false;
     };
     is_within_cache_dirs(&cache_dir, path)
+}
+
+async fn remove_managed_cache_file(app: &AppHandle, path: &Path) {
+    if is_managed_cache_file(app, path) {
+        remove_file_with_retry(path).await;
+    }
+}
+
+/// Removes all managed cache files belonging to `task_id` — both the known
+/// archive paths and any `{task_id}-*` files (such as `.zip.tmp` left by a
+/// terminated 7-Zip process) in the managed cache directories.
+async fn remove_task_cache_files(app: &AppHandle, task_id: &str, known_paths: &[PathBuf]) {
+    for path in known_paths {
+        remove_managed_cache_file(app, path).await;
+    }
+    if let Ok(cache_dir) = app.path().app_cache_dir() {
+        remove_owned_cache_files_in(&cache_dir, task_id).await;
+    }
+}
+
+async fn remove_owned_cache_files_in(cache_dir: &Path, task_id: &str) {
+    let ids = [task_id.to_owned()];
+    for (path, _) in list_managed_cache_files(cache_dir).await {
+        let owned = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| is_owned_by_any_task(name, &ids));
+        if owned {
+            remove_file_with_retry(&path).await;
+        }
+    }
+}
+
+/// Deletes a cache file, retrying on Windows sharing violations while a
+/// just-terminated 7-Zip child process (or an antivirus scanner) finishes
+/// releasing its file handles. The common case succeeds on the first try.
+async fn remove_file_with_retry(path: &Path) -> bool {
+    const MAX_ATTEMPTS: usize = 20;
+    const RETRY_DELAY: Duration = Duration::from_millis(100);
+
+    for attempt in 0..MAX_ATTEMPTS {
+        match tokio::fs::remove_file(path).await {
+            Ok(()) => return true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return true,
+            Err(error)
+                if attempt + 1 < MAX_ATTEMPTS
+                    && (error.kind() == std::io::ErrorKind::PermissionDenied
+                        || matches!(error.raw_os_error(), Some(5 | 32 | 33))) =>
+            {
+                tokio::time::sleep(RETRY_DELAY).await;
+            }
+            Err(error) => {
+                eprintln!(
+                    "FileForge could not delete temporary archive {}: {error}",
+                    path.display()
+                );
+                return false;
+            }
+        }
+    }
+    false
 }
 
 fn is_within_cache_dirs(cache_dir: &Path, path: &Path) -> bool {
@@ -1142,11 +1336,18 @@ async fn handle_recovery_failure(
     is_watch_upload: bool,
     error: &str,
 ) {
-    app.state::<TaskEngine>()
+    let removed = app
+        .state::<TaskEngine>()
         .controls
         .write()
         .await
         .remove(task_id);
+    // No worker was spawned for a failed recovery, so nothing else will ever
+    // mark the cancel signal finished. Release any stop/delete caller now
+    // instead of letting it wait for STOP_TIMEOUT.
+    if let Some(control) = removed {
+        control.cancel.mark_finished();
+    }
     if is_watch_upload {
         finish_watcher_file(
             app,
@@ -1190,19 +1391,14 @@ async fn recover_task(app: &AppHandle, task: RecoverableTask) -> Result<(), Stri
     record.eta_seconds = None;
     record.error_message = None;
 
-    let gate = Arc::new(if should_pause {
-        PauseGate::new_paused()
-    } else {
-        PauseGate::new()
-    });
-    let control = Arc::new(TaskControl {
-        gate,
-        runtime: Arc::new(StdMutex::new(TaskRuntime {
+    let control = Arc::new(TaskControl::new(
+        should_pause,
+        TaskRuntime {
             record: record.clone(),
             archive_path: task.archive_path.clone(),
             session_uri: task.resumable_session_uri.clone(),
-        })),
-    });
+        },
+    ));
 
     let pool = {
         let engine = app.state::<TaskEngine>();
@@ -1465,7 +1661,95 @@ struct WatchWorkflowRequest {
     existing_session_uri: Option<String>,
 }
 
+/// Runs a worker until it finishes or the user stops it. Stopping drops the
+/// worker future at whatever await point it is parked on (queue, pause gate,
+/// 7-Zip, HTTP transfer), which also releases its worker permit.
+async fn run_cancellable(
+    app: AppHandle,
+    task_id: String,
+    control: Arc<TaskControl>,
+    work: impl std::future::Future<Output = ()>,
+) {
+    let cancelled = tokio::select! {
+        biased;
+        _ = control.cancel.requested() => true,
+        _ = work => false,
+    };
+    // `work` (including any 7-Zip `Child` with `kill_on_drop(true)` and its
+    // `WorkerPermit`) is now dropped before cleanup touches the archive file.
+    if cancelled {
+        stop_cancelled_task(&app, &task_id, &control).await;
+    }
+    control.cancel.mark_finished();
+}
+
+async fn stop_cancelled_task(app: &AppHandle, task_id: &str, control: &Arc<TaskControl>) {
+    let (stopped, remove_partial, partial_archive) = match control.runtime.lock() {
+        // The worker may already have reached a terminal state while the
+        // stop request was in flight; never overwrite that outcome.
+        Ok(runtime)
+            if matches!(
+                runtime.record.status.as_str(),
+                "completed" | "failed" | "waiting_for_network"
+            ) =>
+        {
+            (false, false, None)
+        }
+        Ok(mut runtime) => {
+            runtime.record.status = "stopped".to_owned();
+            runtime.record.speed_bytes_per_second = None;
+            runtime.record.eta_seconds = None;
+            runtime.record.error_message = None;
+            // A ZIP interrupted mid-compression is unusable and a retry
+            // always recompresses, so remove it now to free the space and
+            // stop persisting a path to a file that no longer exists.
+            let mid_compression = runtime.record.stage == "compressing";
+            let partial = if mid_compression {
+                runtime.session_uri = None;
+                runtime.archive_path.take()
+            } else {
+                None
+            };
+            (true, mid_compression, partial)
+        }
+        Err(_) => (false, false, None),
+    };
+    if remove_partial {
+        let known: Vec<PathBuf> = partial_archive.into_iter().map(PathBuf::from).collect();
+        remove_task_cache_files(app, task_id, &known).await;
+    }
+    if stopped {
+        if control.cancel.is_silent() {
+            // Persist "stopped" so the row is deletable, but do not tell the
+            // UI about a task that is being deleted.
+            let _ = persist(app, &control.runtime);
+        } else {
+            let _ = publish(app, &control.runtime);
+            let _ = app
+                .state::<Database>()
+                .append_log(task_id, "info", "task.stopped", "Task stopped by user");
+        }
+    }
+    remove_control_if_same(app, task_id, control).await;
+}
+
 async fn run_workflow(
+    app: AppHandle,
+    task_id: String,
+    control: Arc<TaskControl>,
+    request: WorkflowRequest,
+    pool: Arc<WorkerPool>,
+) {
+    run_cancellable(
+        app.clone(),
+        task_id.clone(),
+        control.clone(),
+        run_workflow_steps(app, task_id, control, request, pool),
+    )
+    .await;
+}
+
+async fn run_workflow_steps(
     app: AppHandle,
     task_id: String,
     control: Arc<TaskControl>,
@@ -1712,6 +1996,22 @@ async fn execute_workflow(
 }
 
 async fn run_download_workflow(
+    app: AppHandle,
+    task_id: String,
+    control: Arc<TaskControl>,
+    request: DownloadWorkflowRequest,
+    pool: Arc<WorkerPool>,
+) {
+    run_cancellable(
+        app.clone(),
+        task_id.clone(),
+        control.clone(),
+        run_download_workflow_steps(app, task_id, control, request, pool),
+    )
+    .await;
+}
+
+async fn run_download_workflow_steps(
     app: AppHandle,
     task_id: String,
     control: Arc<TaskControl>,
@@ -2354,6 +2654,15 @@ fn set_stage(
 }
 
 fn publish(app: &AppHandle, runtime: &Arc<StdMutex<TaskRuntime>>) -> Result<(), String> {
+    let record = persist(app, runtime)?;
+    if record.kind != "watch-upload" {
+        let _ = app.emit("task-progress", &record);
+    }
+    Ok(())
+}
+
+/// Writes the runtime state to SQLite without notifying the UI.
+fn persist(app: &AppHandle, runtime: &Arc<StdMutex<TaskRuntime>>) -> Result<TaskRecord, String> {
     let mut runtime = runtime.lock().map_err(|_| "task lock poisoned")?;
     runtime.record.updated_at =
         chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
@@ -2376,10 +2685,7 @@ fn publish(app: &AppHandle, runtime: &Arc<StdMutex<TaskRuntime>>) -> Result<(), 
             drive_web_view_link: record.drive_web_view_link.as_deref(),
         })
         .map_err(|error| error.to_string())?;
-    if record.kind != "watch-upload" {
-        let _ = app.emit("task-progress", &record);
-    }
-    Ok(())
+    Ok(record)
 }
 
 fn snapshot(runtime: &Arc<StdMutex<TaskRuntime>>) -> Result<TaskRecord, String> {
@@ -2766,5 +3072,56 @@ mod tests {
             cache.path(),
             &cache.path().join("archives").join("..").join("other").join("user.zip")
         ));
+    }
+
+    #[tokio::test]
+    async fn cancel_signal_notifies_waiters_for_request_and_completion() {
+        let signal = Arc::new(CancelSignal::new());
+        let waiter = {
+            let signal = signal.clone();
+            tokio::spawn(async move {
+                signal.requested().await;
+                signal.mark_finished();
+            })
+        };
+
+        signal.request();
+        tokio::time::timeout(Duration::from_millis(200), signal.finished())
+            .await
+            .expect("cancel signal should mark finished after request");
+        waiter.await.expect("waiter task");
+
+        // Subsequent waits return immediately once the flags are set.
+        tokio::time::timeout(Duration::from_millis(50), signal.requested())
+            .await
+            .expect("requested already set");
+        tokio::time::timeout(Duration::from_millis(50), signal.finished())
+            .await
+            .expect("finished already set");
+    }
+
+    #[tokio::test]
+    async fn owned_cache_cleanup_removes_partial_zip_and_tmp_for_deleted_task_only() {
+        let cache = tempfile::tempdir().expect("temporary cache directory");
+        let archives = cache.path().join("archives");
+        let downloads = cache.path().join("downloads");
+        std::fs::create_dir_all(&archives).expect("archives dir");
+        std::fs::create_dir_all(&downloads).expect("downloads dir");
+
+        let partial_zip = archives.join("task-1-render.zip");
+        let partial_tmp = archives.join("task-1-render.zip.tmp");
+        let other_zip = archives.join("task-10-render.zip");
+        let download_zip = downloads.join("task-1-download.zip");
+        std::fs::write(&partial_zip, b"partial").expect("partial zip");
+        std::fs::write(&partial_tmp, b"tmp").expect("partial tmp");
+        std::fs::write(&other_zip, b"keep").expect("other zip");
+        std::fs::write(&download_zip, b"dl").expect("download zip");
+
+        remove_owned_cache_files_in(cache.path(), "task-1").await;
+
+        assert!(!partial_zip.exists());
+        assert!(!partial_tmp.exists());
+        assert!(!download_zip.exists());
+        assert!(other_zip.exists());
     }
 }

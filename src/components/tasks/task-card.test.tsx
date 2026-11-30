@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TaskCard } from "@/components/tasks/task-card";
-import { deleteTask, openFolder, retryTask } from "@/lib/tauri";
+import { deleteTask, openFolder, retryTask, stopTask } from "@/lib/tauri";
 import { folderWatcherToTask } from "@/lib/task-utils";
 import { useAppStore } from "@/store/app-store";
 import { TASK_STATUSES, taskStatusLabel, type FolderWatcher, type Task, type TaskStatus } from "@/types/task";
@@ -13,6 +13,7 @@ vi.mock("@/lib/tauri", async (importOriginal) => ({
   openFolder: vi.fn(),
   pauseTask: vi.fn(),
   resumeTask: vi.fn(),
+  stopTask: vi.fn(),
   retryTask: vi.fn(),
   deleteTask: vi.fn(),
 }));
@@ -263,12 +264,66 @@ describe("TaskCard", () => {
     expect(useAppStore.getState().tasks).toEqual([task]);
   });
 
-  it("disables deleting a running task", async () => {
+  it("allows stopping a running task and stores the stopped task", async () => {
+    const runningTask = createTask("running");
+    runningTask.stage = "compressing";
+    const stoppedTask: Task = {
+      ...runningTask,
+      status: "stopped",
+      updatedAt: new Date(Date.now() + 1_000).toISOString(),
+    };
+    vi.mocked(stopTask).mockResolvedValue(stoppedTask);
+    useAppStore.setState({ tasks: [runningTask] });
+
+    render(<TaskCard task={runningTask} />);
+    await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+
+    expect(stopTask).toHaveBeenCalledWith(runningTask.id);
+    await waitFor(() => {
+      expect(useAppStore.getState().tasks).toContainEqual(stoppedTask);
+    });
+  });
+
+  it("allows retrying a stopped regular task", async () => {
+    const stoppedTask = createTask("stopped");
+    const queuedTask: Task = {
+      ...stoppedTask,
+      status: "queued",
+      stage: "queued",
+      updatedAt: new Date(Date.now() + 1_000).toISOString(),
+    };
+    vi.mocked(retryTask).mockResolvedValue(queuedTask);
+    useAppStore.setState({ tasks: [stoppedTask] });
+
+    render(<TaskCard task={stoppedTask} />);
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+
+    expect(retryTask).toHaveBeenCalledWith(stoppedTask.id);
+    await waitFor(() => {
+      expect(useAppStore.getState().tasks).toContainEqual(queuedTask);
+    });
+  });
+
+  it("allows deleting a running task from its menu", async () => {
     const task = createTask("running");
+    task.stage = "compressing";
+    useAppStore.setState({ tasks: [task], removedTaskIds: [] });
+    vi.mocked(deleteTask).mockResolvedValue(undefined);
+
     render(<TaskCard task={task} />);
     await userEvent.click(screen.getByRole("button", { name: `More options for ${task.name}` }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Delete task" }));
 
-    expect(screen.getByRole("menuitem", { name: "Delete task" })).toBeDisabled();
+    // An active task asks for confirmation before it is cancelled.
+    expect(deleteTask).not.toHaveBeenCalled();
+    const confirmItem = screen.getByRole("menuitem", { name: "Stop & delete task" });
+    expect(confirmItem).toBeEnabled();
+
+    await userEvent.click(confirmItem);
+
+    expect(deleteTask).toHaveBeenCalledWith(task.id);
+    await waitFor(() => expect(useAppStore.getState().tasks).toEqual([]));
+    expect(useAppStore.getState().removedTaskIds).toContain(task.id);
   });
 
   it("renders watcher counts and copies its folder link while running", async () => {

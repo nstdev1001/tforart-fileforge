@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use thiserror::Error;
 
 const DATABASE_FILE: &str = "fileforge.db";
-const LATEST_SCHEMA_VERSION: i64 = 8;
+const LATEST_SCHEMA_VERSION: i64 = 9;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -741,30 +741,75 @@ impl Database {
         Ok(archive_path)
     }
 
+    #[cfg(test)]
     pub fn claim_failed_task(&self, task_id: &str) -> Result<RecoverableTask, DatabaseError> {
-        self.claim_task(task_id, "failed", false)
+        self.claim_task(task_id, &["failed"], false)
+    }
+
+    pub fn claim_retryable_task(&self, task_id: &str) -> Result<RecoverableTask, DatabaseError> {
+        self.claim_task(task_id, &["failed", "stopped"], false)
     }
 
     pub fn claim_waiting_task(&self, task_id: &str) -> Result<RecoverableTask, DatabaseError> {
-        self.claim_task(task_id, "waiting_for_network", true)
+        self.claim_task(task_id, &["waiting_for_network"], true)
+    }
+
+    pub fn stop_waiting_task(&self, task_id: &str) -> Result<Option<TaskRecord>, DatabaseError> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        let changed = transaction.execute(
+            "UPDATE tasks SET status = 'stopped', error_message = NULL,
+                    speed_bytes_per_second = NULL, eta_seconds = NULL,
+                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+             WHERE id = ?1 AND status = 'waiting_for_network'
+               AND task_type IN ('compress_upload', 'download_extract')",
+            [task_id],
+        )?;
+        if changed != 1 {
+            return Ok(None);
+        }
+        let record = transaction.query_row(
+            "SELECT id, name, task_type, status, stage, COALESCE(source_path, ''),
+                    destination_path, progress, bytes_processed, bytes_total,
+                    speed_bytes_per_second, eta_seconds, retry_count, error_message,
+                    drive_file_id, drive_web_view_link, created_at, updated_at
+             FROM tasks WHERE id = ?1",
+            [task_id],
+            |row| {
+                let task_type: String = row.get(2)?;
+                task_record_from_row(row, task_type)
+            },
+        )?;
+        transaction.commit()?;
+        Ok(Some(record))
     }
 
     fn claim_task(
         &self,
         task_id: &str,
-        expected_status: &str,
+        expected_statuses: &[&str],
         include_watch_uploads: bool,
     ) -> Result<RecoverableTask, DatabaseError> {
         let mut connection = self.lock()?;
         let transaction = connection.transaction()?;
+        let status_first = expected_statuses.first().copied().unwrap_or_default();
+        let status_second = expected_statuses
+            .get(1)
+            .copied()
+            .unwrap_or(status_first);
         let changed = transaction.execute(
             "UPDATE tasks SET status = 'queued', error_message = NULL,
                     speed_bytes_per_second = NULL, eta_seconds = NULL,
                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-             WHERE id = ?1 AND status = ?2
+             WHERE id = ?1 AND status IN (?2, ?3)
                AND task_type IN ('compress_upload', 'download_extract', 'watch_upload')
-               AND (?3 = 1 OR task_type != 'watch_upload')",
-            params![task_id, expected_status, u8::from(include_watch_uploads)],
+               AND (?4 = 1 OR task_type != 'watch_upload')",
+            params![
+                task_id,
+                status_first,
+                status_second,
+                u8::from(include_watch_uploads)
+            ],
         )?;
         if changed != 1 {
             return Err(DatabaseError::TaskNotClaimable(task_id.to_owned()));
@@ -880,6 +925,28 @@ fn apply_migrations(connection: &mut Connection) -> Result<(), rusqlite::Error> 
                 return Err(rusqlite::Error::InvalidQuery);
             }
             transaction.pragma_update(None, "user_version", 8)?;
+            transaction.commit()?;
+            Ok(())
+        })();
+        let foreign_keys_result = connection.pragma_update(None, "foreign_keys", "ON");
+        migration_result?;
+        foreign_keys_result?;
+    }
+
+    let current_version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if current_version < 9 {
+        connection.pragma_update(None, "foreign_keys", "OFF")?;
+        let migration_result = (|| -> Result<(), rusqlite::Error> {
+            let transaction = connection.transaction()?;
+            transaction
+                .execute_batch(include_str!("../migrations/0009_stopped_task_status.sql"))?;
+            let violation: Option<i64> = transaction
+                .query_row("PRAGMA foreign_key_check", [], |_| Ok(1_i64))
+                .optional()?;
+            if violation.is_some() {
+                return Err(rusqlite::Error::InvalidQuery);
+            }
+            transaction.pragma_update(None, "user_version", 9)?;
             transaction.commit()?;
             Ok(())
         })();
@@ -1747,5 +1814,65 @@ mod tests {
             .expect("find watcher")
             .expect("watcher exists");
         assert_eq!(found.id, "watcher-one");
+    }
+
+    #[test]
+    fn stopped_and_waiting_tasks_can_be_stopped_retried_and_deleted() {
+        let directory = tempfile::tempdir().expect("temporary database directory");
+        let database = Database::open(directory.path().join("stop.db")).expect("database");
+        database
+            .create_compress_upload_task(
+                "task-stop",
+                "Compress & upload demo.zip",
+                "C:\\source",
+                "root",
+                1024,
+                r#"{"sourcePath":"C:\\source","driveFolderId":"root","archiveName":"demo.zip","makePublic":true}"#,
+            )
+            .expect("create task");
+        {
+            let connection = database.connection().expect("connection");
+            connection
+                .execute(
+                    "UPDATE tasks SET status = 'waiting_for_network', stage = 'uploading',
+                     archive_path = 'C:\\cache\\task-stop-demo.zip',
+                     error_message = 'offline'
+                     WHERE id = 'task-stop'",
+                    [],
+                )
+                .expect("park task");
+        }
+
+        let stopped = database
+            .stop_waiting_task("task-stop")
+            .expect("stop waiting task")
+            .expect("waiting task should transition to stopped");
+        assert_eq!(stopped.status, "stopped");
+        assert!(stopped.error_message.is_none());
+        assert!(database
+            .stop_waiting_task("task-stop")
+            .expect("idempotent check")
+            .is_none());
+
+        let claimed = database
+            .claim_retryable_task("task-stop")
+            .expect("stopped task should be retryable");
+        assert_eq!(claimed.record.status, "queued");
+        assert_eq!(claimed.record.stage, "uploading");
+
+        {
+            let connection = database.connection().expect("connection");
+            connection
+                .execute("UPDATE tasks SET status = 'stopped' WHERE id = 'task-stop'", [])
+                .expect("mark stopped again");
+        }
+        assert_eq!(
+            database
+                .delete_inactive_task("task-stop")
+                .expect("delete stopped task")
+                .as_deref(),
+            Some("C:\\cache\\task-stop-demo.zip")
+        );
+        assert!(database.list_tasks().expect("tasks").is_empty());
     }
 }

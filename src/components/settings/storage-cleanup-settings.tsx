@@ -70,8 +70,8 @@ export function StorageCleanupSettings() {
                   : `${usage.files} file${usage.files === 1 ? "" : "s"} · ${formatBytes(usage.bytes)}`}
             </p>
             <p className="text-[11px] leading-relaxed text-muted-foreground">
-              Files used by running, queued or paused tasks are kept. Failed tasks will compress or
-              download again from the start if you retry them.
+              Files used by running, queued or paused tasks are kept. Failed or stopped tasks will
+              compress or download again from the start if you retry them.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
