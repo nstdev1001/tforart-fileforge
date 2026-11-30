@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CONTACT_URL } from "@/app/_lib/contact";
+import { CONTACT_LINKS } from "@/app/_lib/contact";
 
 export default function FooterHome() {
   const pathname = usePathname();
@@ -112,14 +112,17 @@ export default function FooterHome() {
             >
               Điều khoản dịch vụ (Terms)
             </Link>
-            <Link
-              href={CONTACT_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="!text-gray-500 transition-colors hover:!text-gray-900"
-            >
-              Liên hệ (Contact)
-            </Link>
+            {CONTACT_LINKS.map(({ kind, label, url }) => (
+              <Link
+                key={kind}
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="!text-gray-500 transition-colors hover:!text-gray-900"
+              >
+                {label}
+              </Link>
+            ))}
           </div>
         </div>
       </div>
