@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ContactSourceTracker from "./_components/ContactSourceTracker";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -34,6 +35,7 @@ export default function RootLayout({
   return (
     <html lang="vi">
       <body className="antialiased">
+        <ContactSourceTracker />
         {children}
       </body>
     </html>
