@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { CONTACT_URL } from "@/app/_lib/contact";
 
 export default function NavbarHome() {
   const pathname = usePathname();
@@ -217,7 +218,7 @@ export default function NavbarHome() {
                   Điều khoản dịch vụ (Terms)
                 </Link>
                 <Link
-                  href="https://contact.tforart.vn/"
+                  href={CONTACT_URL}
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setMobileMenuOpen(false)}

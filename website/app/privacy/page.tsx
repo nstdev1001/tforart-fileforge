@@ -14,6 +14,7 @@ import {
   CheckCircle2
 } from "lucide-react";
 import Link from "next/link";
+import { CONTACT_URL } from "@/app/_lib/contact";
 
 export default function PrivacyPage() {
   return (
@@ -162,7 +163,7 @@ export default function PrivacyPage() {
               <div className="mt-4 rounded-2xl bg-gray-50 p-5 border border-gray-200/80 text-sm space-y-2">
                 <p><strong>Đơn vị phát triển:</strong> Tforart Production & Đội ngũ sáng tạo Tforart</p>
                 <p><strong>Người đại diện kỹ thuật:</strong> Nguyễn Sơn Tùng</p>
-                <p><strong>Liên hệ:</strong> <Link href="https://contact.tforart.vn/" target="_blank" rel="noopener noreferrer" className="text-emerald-700 font-semibold underline">contact.tforart.vn</Link></p>
+                <p><strong>Liên hệ:</strong> <Link href={CONTACT_URL} target="_blank" rel="noopener noreferrer" className="text-emerald-700 font-semibold underline">contact.tforart.vn</Link></p>
                 <p><strong>Hệ sinh thái:</strong> <Link href="https://tforart.vn" target="_blank" rel="noopener noreferrer" className="text-emerald-700 underline">https://tforart.vn</Link> (Tforart Production)</p>
               </div>
             </section>
