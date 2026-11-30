@@ -61,6 +61,72 @@ function folderNameFromPath(path: string): string {
   return pathWithoutTrailingSeparators.split(/[\\/]/).pop() || path;
 }
 
+/** Windows extended-length paths (`\\?\D:\...`) are an implementation detail. */
+function stripVerbatimPrefix(path: string): string {
+  return path.replace(/^\\\\\?\\UNC\\/, "\\\\").replace(/^\\\\\?\\/, "");
+}
+
+// The backend reports compress-upload progress as one number:
+// compressing 0–35, uploading 35–95, sharing/finalising 96–100.
+const COMPRESS_END = 35;
+const UPLOAD_END = 95;
+
+interface TaskPhase {
+  key: "compress" | "upload";
+  label: string;
+  progressLabel: string;
+  icon: typeof Archive;
+  barClass: string;
+  textClass: string;
+  value: number;
+  active: boolean;
+  detail?: string;
+}
+
+function compressUploadPhases(task: Task): TaskPhase[] {
+  const done = task.status === "completed";
+  const clamp = (value: number) => Math.min(100, Math.max(0, value));
+  const compressValue = done ? 100 : clamp((task.progress / COMPRESS_END) * 100);
+  const uploadValue = done
+    ? 100
+    : clamp(((task.progress - COMPRESS_END) / (UPLOAD_END - COMPRESS_END)) * 100);
+  const compressing = compressValue < 100;
+  const bytes = task.bytesTotal > 0
+    ? `${formatBytes(task.bytesProcessed)} / ${formatBytes(task.bytesTotal)}`
+    : undefined;
+
+  return [
+    {
+      key: "compress",
+      label: "Compress",
+      progressLabel: "Compression progress",
+      icon: Archive,
+      barClass: "bg-sky-500",
+      textClass: "text-sky-600 dark:text-sky-400",
+      value: compressValue,
+      active: !done && compressing,
+      detail: compressing ? bytes : undefined,
+    },
+    {
+      key: "upload",
+      label: "Upload",
+      progressLabel: "Upload progress",
+      icon: UploadCloud,
+      barClass: "bg-primary",
+      textClass: "text-primary",
+      value: uploadValue,
+      active: !done && !compressing,
+      detail: compressing
+        ? "Waiting"
+        : task.stage === "sharing"
+          ? taskStageLabel.sharing
+          : done
+            ? task.bytesTotal > 0 ? formatBytes(task.bytesTotal) : undefined
+            : bytes,
+    },
+  ];
+}
+
 export function TaskCard({ task }: { task: Task }) {
   const [controlBusy, setControlBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -85,6 +151,8 @@ export function TaskCard({ task }: { task: Task }) {
   const displayProgress =task.status === "completed" ? 100 : task.progress;
   const showCopyLink =
     task.status === "completed" && task.kind === "compress-upload" && Boolean(task.driveWebViewLink);
+  const displaySourcePath = stripVerbatimPrefix(task.sourcePath);
+  const phases = task.kind === "compress-upload" ? compressUploadPhases(task) : null;
   const trackedFolderName = isWatcherAggregate ? folderNameFromPath(task.sourcePath) : undefined;
   const driveFolderName = task.driveFolderName ?? "Unknown folder";
 
@@ -218,13 +286,19 @@ export function TaskCard({ task }: { task: Task }) {
                     <span className="shrink-0">· {taskStageLabel[task.stage]}</span>
                   </p>
                 </div>
-              ) : (
-                <p className="mt-1 truncate text-[11px] text-muted-foreground" title={task.sourcePath}>
-                  {task.sourcePath} · {taskStageLabel[task.stage]}
+              ) : taskStageLabel[task.stage] === taskStatusLabel[task.status] ? null : (
+                <p className="mt-1 truncate text-[11px] text-muted-foreground" title={displaySourcePath}>
+                  {taskStageLabel[task.stage]}
                 </p>
               )}
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
+              {showCopyLink ? (
+                <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={copyShareLink}>
+                  {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
+                  {copied ? "Copied" : "Copy link"}
+                </Button>
+              ) : null}
               <Badge variant={appearance.badge}>
                 <StatusIcon className="mr-1 size-3" />
                 {taskStatusLabel[task.status]}
@@ -288,6 +362,36 @@ export function TaskCard({ task }: { task: Task }) {
             </div>
           </div>
 
+          {phases ? (
+            <div className="mt-4 grid grid-cols-[3fr_7fr] gap-3">
+              {phases.map((phase) => (
+                <div key={phase.key} className="min-w-0">
+                  <div className="mb-1.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <phase.icon className={cn("size-3 shrink-0", phase.active && phase.textClass)} />
+                      <span className={cn("font-medium", phase.active || phase.value >= 100 ? "text-foreground" : undefined)}>
+                        {phase.label}
+                      </span>
+                      {phase.detail ? <span className="truncate">· {phase.detail}</span> : null}
+                    </span>
+                    <span className={cn("shrink-0", phase.active ? "font-semibold text-foreground" : undefined)}>
+                      {phase.value >= 100 ? <Check className={cn("size-3", phase.textClass)} aria-label="Done" /> : `${Math.round(phase.value)}%`}
+                    </span>
+                  </div>
+                  <Progress
+                    value={phase.value}
+                    label={phase.progressLabel}
+                    indicatorClassName={cn(
+                      // Keep each phase's own colour; only a stalled or failed
+                      // active phase switches to the status colour as a warning.
+                      phase.active && task.status !== "running" ? appearance.color : phase.barClass,
+                      phase.active && task.status === "running" && "animate-pulse",
+                    )}
+                  />
+                </div>
+              ))}
+            </div>
+          ) : (
           <div className="mt-4">
             <div className="mb-2 flex justify-between text-[11px] text-muted-foreground">
               {isWatcherAggregate ? (
@@ -308,6 +412,7 @@ export function TaskCard({ task }: { task: Task }) {
               indicatorClassName={cn(appearance.color, task.status === "running" && "animate-pulse")}
             />
           </div>
+          )}
 
           <div className="mt-3 flex min-h-5 items-center justify-between text-[11px] text-muted-foreground">
             <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
@@ -330,14 +435,6 @@ export function TaskCard({ task }: { task: Task }) {
             </div>
             <span className="ml-3 shrink-0">{formatRelativeTime(task.updatedAt)}</span>
           </div>
-          {showCopyLink ? (
-            <div className="mt-3 flex justify-end border-t border-border/60 pt-3">
-              <Button variant="outline" size="sm" className="h-7" onClick={copyShareLink}>
-                {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
-                {copied ? "Copied" : "Copy link"}
-              </Button>
-            </div>
-          ) : null}
           {task.status === "completed" && task.kind === "download-extract" && task.destinationPath ? (
             <div className="mt-3 flex justify-end border-t border-border/60 pt-3">
               <Button variant="outline" size="sm" className="h-7" disabled={controlBusy} onClick={openDestinationFolder}>

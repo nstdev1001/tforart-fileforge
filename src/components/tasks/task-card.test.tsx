@@ -52,10 +52,42 @@ describe("TaskCard", () => {
 
     expect(screen.getByText(`${taskStatusLabel[status]} example`)).toBeInTheDocument();
     expect(screen.getByText(taskStatusLabel[status])).toBeInTheDocument();
-    expect(screen.getByRole("progressbar")).toHaveAttribute(
-      "aria-valuenow",
-      status === "completed" ? "100" : "42",
-    );
+    expect(screen.getByRole("progressbar", { name: "Compression progress" })).toBeInTheDocument();
+    expect(screen.getByRole("progressbar", { name: "Upload progress" })).toBeInTheDocument();
+  });
+
+  it("splits compress-upload progress into separate compression and upload bars", () => {
+    const task = createTask("running");
+    task.stage = "compressing";
+    task.progress = 14;
+    const { rerender } = render(<TaskCard task={task} />);
+
+    expect(screen.getByRole("progressbar", { name: "Compression progress" })).toHaveAttribute("aria-valuenow", "40");
+    expect(screen.getByRole("progressbar", { name: "Upload progress" })).toHaveAttribute("aria-valuenow", "0");
+    expect(screen.getByText("· Waiting")).toBeInTheDocument();
+
+    rerender(<TaskCard task={{ ...task, stage: "uploading", progress: 65 }} />);
+    expect(screen.getByRole("progressbar", { name: "Compression progress" })).toHaveAttribute("aria-valuenow", "100");
+    expect(screen.getByRole("progressbar", { name: "Upload progress" })).toHaveAttribute("aria-valuenow", "50");
+  });
+
+  it("does not show the source folder path in the card subtitle", () => {
+    const task = createTask("completed");
+    task.sourcePath = "\\\\?\\D:\\CV";
+
+    render(<TaskCard task={task} />);
+
+    expect(screen.queryByText(/D:\\CV/)).not.toBeInTheDocument();
+    expect(screen.getByText("Complete")).toHaveAttribute("title", "D:\\CV");
+  });
+
+  it("keeps a single progress bar for download tasks", () => {
+    const task = createTask("running");
+    task.kind = "download-extract";
+
+    render(<TaskCard task={task} />);
+
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "42");
   });
 
   it("explains that a network-waiting task will resume automatically", () => {
