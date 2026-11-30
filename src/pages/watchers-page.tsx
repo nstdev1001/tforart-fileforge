@@ -90,9 +90,10 @@ export function WatchersPage() {
     reset,
     setValue,
     watch,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isValid },
   } = useForm<WatcherForm>({
     resolver: zodResolver(formSchema),
+    mode: "onChange",
     defaultValues: {
       name: "",
       localPath: "",
@@ -376,7 +377,7 @@ export function WatchersPage() {
         </PanelFlow>
 
         <div className="flex justify-end">
-          <Button type="submit" disabled={isSubmitting}>{isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : <Eye className="size-4" />}{isSubmitting ? "Starting..." : "Start watching"}</Button>
+          <Button type="submit" disabled={isSubmitting || !isValid}>{isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : <Eye className="size-4" />}{isSubmitting ? "Starting..." : "Start watching"}</Button>
         </div>
       </form>
 

@@ -26,8 +26,9 @@ export function NewDownloadExtractForm({ onClose }: { onClose: () => void }) {
   const [sevenZipDialogOpen, setSevenZipDialogOpen] = useState(false);
   const [sevenZipIssue, setSevenZipIssue] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm<FormValues>({
+  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting, isValid } } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
+    mode: "onChange",
     defaultValues: { driveLinkOrId: "", destinationPath: "", createSubfolder: true },
   });
   const destinationPath = watch("destinationPath");
@@ -132,7 +133,7 @@ export function NewDownloadExtractForm({ onClose }: { onClose: () => void }) {
         {error ? <p role="alert" className="bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={isSubmitting || sevenZip?.available !== true}>
+          <Button type="submit" disabled={isSubmitting || !isValid || sevenZip?.available !== true}>
             {isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : <Download className="size-4" />}
             {isSubmitting ? "Validating..." : "Download & extract"}
           </Button>

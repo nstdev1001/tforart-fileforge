@@ -84,7 +84,24 @@ describe("NewCompressUploadForm", () => {
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(screen.getByText("7-Zip 26.02")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Compress & upload" })).toBeEnabled();
+    // 7-Zip is ready, but the form still needs a source folder.
+    expect(screen.getByRole("button", { name: "Compress & upload" })).toBeDisabled();
+
+    vi.mocked(pickFolder).mockResolvedValue("C:\\Projects\\Delivery");
+    await user.click(screen.getByRole("button", { name: "Browse" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Compress & upload" })).toBeEnabled());
+  });
+
+  it("keeps the start button disabled until a source folder is chosen", async () => {
+    vi.mocked(pickFolder).mockResolvedValue("C:\\Projects\\Delivery");
+    const user = userEvent.setup();
+    render(<NewCompressUploadForm onClose={vi.fn()} />);
+
+    await screen.findByText("7-Zip 24");
+    expect(screen.getByRole("button", { name: "Compress & upload" })).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Browse" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Compress & upload" })).toBeEnabled());
   });
 
   it("reopens setup when 7-Zip disappears after the preflight", async () => {
@@ -97,6 +114,7 @@ describe("NewCompressUploadForm", () => {
 
     await screen.findByText("7-Zip 24");
     await user.click(screen.getByRole("button", { name: "Browse" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Compress & upload" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Compress & upload" }));
 
     expect(await screen.findByRole("alertdialog", { name: "7-Zip is required" })).toBeInTheDocument();

@@ -35,8 +35,9 @@ export function NewCompressUploadForm({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [showDrivePicker, setShowDrivePicker] = useState(false);
   const [driveFolderName, setDriveFolderName] = useState("My Drive");
-  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting } } = useForm<FormValues>({
+  const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting, isValid } } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
+    mode: "onChange",
     defaultValues: { sourcePath: "", archiveName: "", driveFolderId: "root", makePublic: true },
   });
   const sourcePath = watch("sourcePath");
@@ -165,7 +166,7 @@ export function NewCompressUploadForm({ onClose }: { onClose: () => void }) {
 
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={isSubmitting || !sevenZip?.available}>
+          <Button type="submit" disabled={isSubmitting || !isValid || !sevenZip?.available}>
             {isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : <Archive className="size-4" />}
             {isSubmitting ? "Starting..." : "Compress & upload"}
           </Button>

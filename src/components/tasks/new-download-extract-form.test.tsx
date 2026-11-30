@@ -46,7 +46,27 @@ describe("NewDownloadExtractForm", () => {
 
     expect(await screen.findByText("7-Zip 26.02")).toBeInTheDocument();
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download & extract" })).toBeEnabled();
+    // Ready 7-Zip alone is not enough: the empty form is still invalid.
+    expect(screen.getByRole("button", { name: "Download & extract" })).toBeDisabled();
+  });
+
+  it("enables the start button only once the link and destination are valid", async () => {
+    vi.mocked(getSevenZipStatus).mockResolvedValue({ available: true, version: "7-Zip 26.02" });
+    vi.mocked(pickFolder).mockResolvedValue("C:\\Downloads");
+    const user = userEvent.setup();
+    render(<NewDownloadExtractForm onClose={vi.fn()} />);
+    await screen.findByText("7-Zip 26.02");
+    const startButton = () => screen.getByRole("button", { name: "Download & extract" });
+
+    const linkInput = screen.getByLabelText("Google Drive ZIP link or file ID");
+    await user.type(linkInput, "short");
+    expect(startButton()).toBeDisabled();
+
+    await user.type(linkInput, "-enough-id");
+    expect(startButton()).toBeDisabled();
+
+    await user.click(screen.getByRole("button", { name: "Browse" }));
+    await waitFor(() => expect(startButton()).toBeEnabled());
   });
 
   it("enables extraction immediately after a path is configured", async () => {
@@ -68,7 +88,14 @@ describe("NewDownloadExtractForm", () => {
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     expect(screen.getByText("7-Zip 26.02")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Download & extract" })).toBeEnabled();
+
+    vi.mocked(pickFolder).mockResolvedValue("C:\\Downloads");
+    await user.type(
+      screen.getByLabelText("Google Drive ZIP link or file ID"),
+      "https://drive.google.com/file/d/archive/view",
+    );
+    await user.click(screen.getByRole("button", { name: "Browse" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Download & extract" })).toBeEnabled());
   });
 
   it("reopens setup when 7-Zip disappears after the preflight", async () => {
@@ -90,6 +117,7 @@ describe("NewDownloadExtractForm", () => {
       "https://drive.google.com/file/d/archive/view",
     );
     await user.click(screen.getByRole("button", { name: "Browse" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Download & extract" })).toBeEnabled());
     await user.click(screen.getByRole("button", { name: "Download & extract" }));
 
     expect(await screen.findByRole("alertdialog", { name: "7-Zip is required" })).toBeInTheDocument();
