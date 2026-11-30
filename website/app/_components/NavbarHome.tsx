@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { CONTACT_URL } from "@/app/_lib/contact";
+import { CONTACT_LINKS } from "@/app/_lib/contact";
 
 export default function NavbarHome() {
   const pathname = usePathname();
@@ -217,15 +217,18 @@ export default function NavbarHome() {
                 >
                   Điều khoản dịch vụ (Terms)
                 </Link>
-                <Link
-                  href={CONTACT_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="flex items-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-100 hover:text-black"
-                >
-                  Liên hệ (Contact)
-                </Link>
+                {CONTACT_LINKS.map(({ kind, label, url }) => (
+                  <Link
+                    key={kind}
+                    href={url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex items-center rounded-lg px-2.5 py-1.5 text-xs font-medium text-gray-600 transition hover:bg-gray-100 hover:text-black"
+                  >
+                    {label}
+                  </Link>
+                ))}
               </div>
             </div>
           </div>
