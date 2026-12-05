@@ -42,13 +42,13 @@ const statusAppearance: Record<
   TaskStatus,
   { badge: "neutral" | "info" | "warning" | "danger" | "success"; icon: typeof Clock3; color: string }
 > = {
-  queued: { badge: "neutral", icon: Clock3, color: "bg-muted-foreground" },
-  running: { badge: "info", icon: LoaderCircle, color: "bg-primary" },
-  waiting_for_network: { badge: "warning", icon: WifiOff, color: "bg-amber-500" },
-  paused: { badge: "warning", icon: Pause, color: "bg-amber-500" },
-  stopped: { badge: "neutral", icon: Square, color: "bg-muted-foreground" },
-  failed: { badge: "danger", icon: CircleAlert, color: "bg-red-500" },
-  completed: { badge: "success", icon: Check, color: "bg-primary" },
+  queued: { badge: "neutral", icon: Clock3, color: "bg-muted-foreground/60" },
+  running: { badge: "info", icon: LoaderCircle, color: "bg-brand" },
+  waiting_for_network: { badge: "warning", icon: WifiOff, color: "bg-foreground/50" },
+  paused: { badge: "warning", icon: Pause, color: "bg-foreground/50" },
+  stopped: { badge: "neutral", icon: Square, color: "bg-muted-foreground/60" },
+  failed: { badge: "danger", icon: CircleAlert, color: "bg-foreground/40" },
+  completed: { badge: "success", icon: Check, color: "bg-brand" },
 };
 
 const kindIcon = {
@@ -66,6 +66,16 @@ function folderNameFromPath(path: string): string {
 /** Windows extended-length paths (`\\?\D:\...`) are an implementation detail. */
 function stripVerbatimPrefix(path: string): string {
   return path.replace(/^\\\\\?\\UNC\\/, "\\\\").replace(/^\\\\\?\\/, "");
+}
+
+function formatEta(seconds: number): string {
+  const totalSeconds = Math.max(1, Math.ceil(seconds));
+  if (totalSeconds < 60) return `ETA ${totalSeconds}s`;
+  const totalMinutes = Math.ceil(totalSeconds / 60);
+  if (totalMinutes < 60) return `ETA ${totalMinutes}m`;
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return minutes > 0 ? `ETA ${hours}h ${minutes}m` : `ETA ${hours}h`;
 }
 
 // The backend reports compress-upload progress as one number:
@@ -103,8 +113,8 @@ function compressUploadPhases(task: Task): TaskPhase[] {
       label: "Compress",
       progressLabel: "Compression progress",
       icon: Archive,
-      barClass: "bg-sky-500",
-      textClass: "text-sky-600 dark:text-sky-400",
+      barClass: "bg-brand",
+      textClass: "text-brand",
       value: compressValue,
       active: !done && compressing,
       detail: compressing ? bytes : undefined,
@@ -114,8 +124,8 @@ function compressUploadPhases(task: Task): TaskPhase[] {
       label: "Upload",
       progressLabel: "Upload progress",
       icon: UploadCloud,
-      barClass: "bg-primary",
-      textClass: "text-primary",
+      barClass: "bg-blue-600 dark:bg-blue-500",
+      textClass: "text-blue-600 dark:text-blue-400",
       value: uploadValue,
       active: !done && !compressing,
       detail: compressing
@@ -291,9 +301,9 @@ export function TaskCard({ task }: { task: Task }) {
   }
 
   return (
-    <Card className="w-full min-w-0 max-w-full overflow-hidden p-4 transition-all hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-md">
+    <Card className="w-full min-w-0 max-w-full overflow-hidden p-4 transition-all hover:-translate-y-0.5 hover:border-brand/30 hover:shadow-md">
       <div className="flex min-w-0 items-start gap-3.5">
-        <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+        <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-brand/20 bg-brand/10 text-brand">
           <KindIcon className="size-[18px]" />
         </div>
         <div className="min-w-0 flex-1">
@@ -334,7 +344,11 @@ export function TaskCard({ task }: { task: Task }) {
               ) : null}
               <Badge variant={appearance.badge}>
                 <StatusIcon className={cn("mr-1 size-3", task.status === "running" && "animate-spin")} />
-                {taskStatusLabel[task.status]}
+                {task.status === "running"
+                  ? task.etaSeconds && task.etaSeconds > 0
+                    ? formatEta(task.etaSeconds)
+                    : "Estimating..."
+                  : taskStatusLabel[task.status]}
               </Badge>
               <div ref={menuRef} className="relative">
                 <Button
@@ -381,7 +395,7 @@ export function TaskCard({ task }: { task: Task }) {
                     <button
                       type="button"
                       role="menuitem"
-                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-destructive outline-none transition-colors hover:bg-destructive/10 focus:bg-destructive/10 disabled:pointer-events-none disabled:opacity-50"
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground outline-none transition-colors hover:bg-accent focus:bg-accent disabled:pointer-events-none disabled:opacity-50"
                       disabled={controlBusy}
                       title={confirmingDelete ? "This stops the task and deletes its temporary ZIP" : undefined}
                       onClick={deleteTask}
@@ -450,20 +464,20 @@ export function TaskCard({ task }: { task: Task }) {
           <div className="mt-3 flex min-h-5 items-center justify-between text-[11px] text-muted-foreground">
             <div className="flex min-w-0 flex-1 items-center gap-3 overflow-hidden">
               {task.speedBytesPerSecond ? <span>{formatBytes(task.speedBytesPerSecond)}/s</span> : null}
-              {task.etaSeconds ? <span>ETA {Math.ceil(task.etaSeconds / 60)}m</span> : null}
+              {task.status !== "running" && task.etaSeconds ? <span>{formatEta(task.etaSeconds)}</span> : null}
               {task.retryCount > 0 ? (
                 <span className="flex items-center gap-1"><RotateCcw className="size-3" /> Retry {task.retryCount}</span>
               ) : null}
               {actionError ? (
-                <span role="alert" className="truncate text-red-600 dark:text-red-300">
+                <span role="alert" className="truncate font-medium text-foreground">
                   {actionError}
                 </span>
               ) : task.status === "waiting_for_network" ? (
-                <span className="truncate text-amber-700 dark:text-amber-300" title={task.errorMessage}>
+                <span className="truncate text-foreground/80" title={task.errorMessage}>
                   Resumes automatically when the connection returns
                 </span>
               ) : task.errorMessage ? (
-                <span className="truncate text-red-600 dark:text-red-300">{task.errorMessage}</span>
+                <span className="truncate font-medium text-foreground">{task.errorMessage}</span>
               ) : null}
             </div>
             <span className="ml-3 shrink-0">{formatRelativeTime(task.updatedAt)}</span>

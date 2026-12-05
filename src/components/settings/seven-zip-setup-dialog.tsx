@@ -182,7 +182,7 @@ export function SevenZipSetupDialog({
         onKeyDown={keepFocusInside}
       >
         <div className="flex items-start gap-3">
-          <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-300">
+          <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-brand/20 bg-brand/10 text-brand">
             <Archive className="size-5" />
           </div>
           <div className="min-w-0 flex-1">
@@ -243,12 +243,12 @@ export function SevenZipSetupDialog({
         </form>
 
         {error ? (
-          <p role="alert" className="mt-4 rounded-xl bg-red-500/10 px-3 py-2.5 text-xs text-red-700 dark:text-red-300">
+          <p role="alert" className="mt-4 rounded-xl border border-foreground/20 bg-foreground/[0.06] px-3.5 py-2.5 text-xs text-foreground">
             {error}
           </p>
         ) : null}
         {notice ? (
-          <p role="status" className="mt-4 rounded-xl bg-emerald-500/10 px-3 py-2.5 text-xs text-emerald-700 dark:text-emerald-300">
+          <p role="status" className="mt-4 rounded-xl border border-brand/25 bg-brand/10 px-3.5 py-2.5 text-xs text-brand">
             {notice}
           </p>
         ) : null}

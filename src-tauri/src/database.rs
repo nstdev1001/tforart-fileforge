@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use thiserror::Error;
 
 const DATABASE_FILE: &str = "fileforge.db";
-const LATEST_SCHEMA_VERSION: i64 = 9;
+const LATEST_SCHEMA_VERSION: i64 = 10;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -955,6 +955,16 @@ fn apply_migrations(connection: &mut Connection) -> Result<(), rusqlite::Error> 
         foreign_keys_result?;
     }
 
+    let current_version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if current_version < 10 {
+        let transaction = connection.transaction()?;
+        transaction.execute_batch(include_str!(
+            "../migrations/0010_default_maximum_bandwidth_on.sql"
+        ))?;
+        transaction.pragma_update(None, "user_version", 10)?;
+        transaction.commit()?;
+    }
+
     let final_version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if final_version != LATEST_SCHEMA_VERSION {
         return Err(rusqlite::Error::InvalidQuery);
@@ -1124,7 +1134,7 @@ mod tests {
                 |row| row.get(0),
             )
             .expect("bandwidth mode setting");
-        assert_eq!(maximum_bandwidth, "false");
+        assert_eq!(maximum_bandwidth, "true");
     }
 
     #[test]

@@ -47,7 +47,7 @@ export function SevenZipSettings() {
       <Card>
         <CardHeader className="flex-row items-start justify-between gap-3 border-b border-border/70">
           <div className="flex items-start gap-3">
-            <Archive className="mt-0.5 size-5 text-primary" />
+            <Archive className="mt-0.5 size-5 text-brand" />
             <div>
               <CardTitle>7-Zip engine</CardTitle>
               <CardDescription>Automatically detected or manually configured 7z.exe.</CardDescription>
@@ -85,7 +85,7 @@ export function SevenZipSettings() {
             </Button>
           </div>
           {configured ? (
-            <p role="status" className="rounded-lg bg-emerald-500/10 px-3 py-2 text-[11px] text-emerald-700 dark:text-emerald-300">
+            <p role="status" className="rounded-xl border border-brand/25 bg-brand/10 px-3.5 py-2 text-[11px] text-brand">
               7-Zip is ready and its path has been saved.
             </p>
           ) : null}

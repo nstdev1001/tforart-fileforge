@@ -52,9 +52,29 @@ describe("TaskCard", () => {
     render(<TaskCard task={createTask(status)} />);
 
     expect(screen.getByText(`${taskStatusLabel[status]} example`)).toBeInTheDocument();
-    expect(screen.getByText(taskStatusLabel[status])).toBeInTheDocument();
+    if (status === "running") {
+      expect(screen.getByText("Estimating...")).toBeInTheDocument();
+      expect(screen.queryByText("Running")).not.toBeInTheDocument();
+    } else {
+      expect(screen.getByText(taskStatusLabel[status])).toBeInTheDocument();
+    }
     expect(screen.getByRole("progressbar", { name: "Compression progress" })).toBeInTheDocument();
     expect(screen.getByRole("progressbar", { name: "Upload progress" })).toBeInTheDocument();
+  });
+
+  it("shows estimated remaining time in place of the Running label", () => {
+    const task = createTask("running");
+    task.etaSeconds = 590;
+    const { rerender } = render(<TaskCard task={task} />);
+
+    expect(screen.getByText("ETA 10m")).toBeInTheDocument();
+    expect(screen.queryByText("Running")).not.toBeInTheDocument();
+
+    rerender(<TaskCard task={{ ...task, etaSeconds: 42 }} />);
+    expect(screen.getByText("ETA 42s")).toBeInTheDocument();
+
+    rerender(<TaskCard task={{ ...task, etaSeconds: 5_400 }} />);
+    expect(screen.getByText("ETA 1h 30m")).toBeInTheDocument();
   });
 
   it("splits compress-upload progress into separate compression and upload bars", () => {

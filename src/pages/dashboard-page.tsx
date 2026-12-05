@@ -16,17 +16,19 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <section aria-label="Quick start" className="grid gap-px border border-border bg-border md:grid-cols-3">
+      <section aria-label="Quick start" className="grid gap-4 md:grid-cols-3">
         {actions.map(({ id, label, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setActiveView(id)}
-            className="group flex h-40 flex-col justify-between bg-card p-5 text-left transition-colors hover:bg-primary hover:text-primary-foreground"
+            className="group flex h-40 flex-col justify-between rounded-2xl border border-border bg-card p-6 text-left transition-all hover:-translate-y-0.5 hover:border-foreground/25 hover:bg-accent"
           >
-            <Icon className="size-7 text-primary group-hover:text-primary-foreground" strokeWidth={1.6} />
-            <span className="flex items-center justify-between text-sm font-semibold">
+            <span className="grid size-11 place-items-center rounded-xl border border-brand/20 bg-brand/10 text-brand transition-colors group-hover:border-brand group-hover:bg-brand group-hover:text-brand-foreground">
+              <Icon className="size-5" strokeWidth={1.75} />
+            </span>
+            <span className="flex items-center justify-between text-sm font-semibold text-foreground">
               {label}
-              <ArrowRight className="size-4 opacity-60 transition-transform group-hover:translate-x-1 group-hover:opacity-100" />
+              <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-foreground" />
             </span>
           </button>
         ))}

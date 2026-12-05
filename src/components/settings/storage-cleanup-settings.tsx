@@ -50,7 +50,7 @@ export function StorageCleanupSettings() {
   return (
     <Card>
       <CardHeader className="flex-row items-start gap-3 border-b border-border/70">
-        <HardDrive className="mt-0.5 size-5 text-primary" />
+        <HardDrive className="mt-0.5 size-5 text-brand" />
         <div>
           <CardTitle>Storage cleanup</CardTitle>
           <CardDescription>
@@ -107,7 +107,7 @@ export function StorageCleanupSettings() {
           </div>
         </div>
         {result ? (
-          <p role="status" className="flex items-center gap-1.5 text-[11px] text-primary">
+          <p role="status" className="flex items-center gap-1.5 text-[11px] text-brand">
             <Check className="size-3.5" />
             Deleted {result.filesDeleted} file{result.filesDeleted === 1 ? "" : "s"}, freed{" "}
             {formatBytes(result.bytesFreed)}
@@ -115,7 +115,7 @@ export function StorageCleanupSettings() {
           </p>
         ) : null}
         {error ? (
-          <p role="alert" className="text-[11px] text-red-600 dark:text-red-300">
+          <p role="alert" className="text-[11px] font-medium text-foreground">
             {error}
           </p>
         ) : null}

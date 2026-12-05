@@ -30,10 +30,10 @@ export function Topbar() {
     (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
 
   return (
-    <header className="flex h-[72px] shrink-0 items-center justify-between gap-5 border-b border-border px-7" data-tauri-drag-region>
+    <header className="flex h-[72px] shrink-0 items-center justify-between gap-5 border-b border-border/70 px-7" data-tauri-drag-region>
       <div className="min-w-0" data-tauri-drag-region>
         <h1 className="truncate text-xl font-semibold tracking-tight">{current.title}</h1>
-        <p className="mt-1 truncate text-xs text-muted-foreground">{current.subtitle}</p>
+        <p className="mt-0.5 truncate text-xs text-muted-foreground">{current.subtitle}</p>
       </div>
 
       <div className="flex items-center gap-2" data-tauri-drag-region="false">
@@ -42,15 +42,16 @@ export function Topbar() {
             variant="outline"
             size="sm"
             onClick={() => setModalOpen(true)}
-            className="h-8 gap-1.5 border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 text-xs font-medium animate-pulse"
+            className="h-9 gap-1.5 rounded-xl border-brand/30 bg-brand/12 text-xs font-medium text-brand hover:bg-brand/20 hover:text-brand"
           >
             <Sparkles className="size-3.5" />
             <span className="hidden sm:inline">Bản mới</span> {updateInfo?.version}
           </Button>
         )}
         <Button
-          variant="ghost"
+          variant="outline"
           size="icon"
+          className="size-9 rounded-xl"
           aria-label={isDark ? "Use light theme" : "Use dark theme"}
           onClick={() => setTheme(isDark ? "light" : "dark")}
         >

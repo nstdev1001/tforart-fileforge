@@ -27,7 +27,7 @@ export function UploadPage() {
             </div>
           </div>
         ) : (
-          <p className="border border-dashed border-border px-4 py-8 text-center text-xs text-muted-foreground">
+          <p className="rounded-2xl border border-dashed border-border bg-card/40 px-4 py-8 text-center text-xs text-muted-foreground">
             No compress & upload tasks yet. Tasks you start above will appear here.
           </p>
         )}

@@ -84,21 +84,21 @@ export function NewDownloadExtractForm({ onClose }: { onClose: () => void }) {
     <>
       <form className="space-y-4" onSubmit={handleSubmit(submit)}>
         <PanelFlow>
-          <section className="space-y-4 bg-card p-5">
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
             <PanelTitle step="1" icon={<Cloud className="size-4" />} title="Google Drive" hint="Paste the link of the ZIP you want to download." />
             <label className="block space-y-2 text-xs font-semibold">
               Google Drive ZIP link or file ID
               <Input placeholder="https://drive.google.com/file/d/.../view" {...register("driveLinkOrId")} />
-              {errors.driveLinkOrId ? <span className="block font-normal text-red-600">{errors.driveLinkOrId.message}</span> : null}
+              {errors.driveLinkOrId ? <span className="block font-normal text-foreground/80">{errors.driveLinkOrId.message}</span> : null}
             </label>
-            <p className="flex items-center gap-2 bg-muted/60 px-3 py-2.5 text-[11px] text-muted-foreground">
-              <ShieldCheck className="size-3.5 shrink-0 text-primary" /> Unsafe archive paths are rejected before extraction.
+            <p className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/60 px-3.5 py-2.5 text-[11px] text-muted-foreground">
+              <ShieldCheck className="size-3.5 shrink-0 text-brand" /> Unsafe archive paths are rejected before extraction.
             </p>
           </section>
 
           <PanelArrow icon={<ArrowRight className="size-6" />} />
 
-          <section className="space-y-4 bg-card p-5">
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
             <PanelTitle step="2" icon={<HardDrive className="size-4" />} title="Local" hint="Choose where to extract on this computer." />
             <div className="space-y-2 text-xs font-semibold">
               <label htmlFor="extract-destination">Extraction destination</label>
@@ -106,14 +106,14 @@ export function NewDownloadExtractForm({ onClose }: { onClose: () => void }) {
                 <Input id="extract-destination" readOnly value={destinationPath} placeholder="Choose a local destination folder" className="min-w-0 flex-1" />
                 <Button type="button" variant="outline" onClick={chooseDestination}><FolderOpen className="size-4" /> Browse</Button>
               </div>
-              {errors.destinationPath ? <span className="block font-normal text-red-600">{errors.destinationPath.message}</span> : null}
+              {errors.destinationPath ? <span className="block font-normal text-foreground/80">{errors.destinationPath.message}</span> : null}
             </div>
-            <label className="flex h-10 items-center gap-2 border border-border bg-background/60 px-3 text-xs font-medium">
-              <input type="checkbox" className="size-4 accent-[var(--primary)]" {...register("createSubfolder")} />
+            <label className="flex h-10 items-center gap-2 rounded-xl border border-border bg-field px-3.5 text-xs font-medium">
+              <input type="checkbox" className="size-4 accent-brand" {...register("createSubfolder")} />
               Create a new subfolder
             </label>
-            <div className="flex flex-wrap items-center gap-2 bg-muted/60 px-3 py-2.5 text-[11px] text-muted-foreground">
-              <Archive className="size-3.5 shrink-0 text-primary" />
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-muted/60 px-3.5 py-2.5 text-[11px] text-muted-foreground">
+              <Archive className="size-3.5 shrink-0 text-brand" />
               <span className="min-w-0 flex-1 truncate">
                 {sevenZip === null
                   ? "Checking 7-Zip..."
@@ -130,7 +130,7 @@ export function NewDownloadExtractForm({ onClose }: { onClose: () => void }) {
           </section>
         </PanelFlow>
 
-        {error ? <p role="alert" className="bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">{error}</p> : null}
+        {error ? <p role="alert" className="rounded-xl border border-foreground/20 bg-foreground/[0.06] px-3.5 py-2.5 text-xs text-foreground">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
           <Button type="submit" disabled={isSubmitting || !isValid || sevenZip?.available !== true}>

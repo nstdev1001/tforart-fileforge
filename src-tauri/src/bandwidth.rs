@@ -141,11 +141,10 @@ fn preferences(maximum_bandwidth: bool) -> BandwidthPreferences {
 }
 
 pub fn parse_setting(value: Option<String>) -> bool {
-    value
-        .as_deref()
-        .map(str::trim)
-        .map(str::to_ascii_lowercase)
-        .is_some_and(|value| matches!(value.as_str(), "true" | "1" | "yes" | "on"))
+    match value.as_deref().map(str::trim).map(str::to_ascii_lowercase) {
+        None => true,
+        Some(value) => matches!(value.as_str(), "true" | "1" | "yes" | "on"),
+    }
 }
 
 #[cfg(test)]
@@ -153,8 +152,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn maximum_bandwidth_setting_defaults_to_off() {
-        assert!(!parse_setting(None));
+    fn maximum_bandwidth_setting_defaults_to_on() {
+        assert!(parse_setting(None));
         assert!(!parse_setting(Some("false".to_owned())));
         assert!(parse_setting(Some("TRUE".to_owned())));
     }

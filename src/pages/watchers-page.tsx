@@ -259,7 +259,7 @@ export function WatchersPage() {
     <div className="flex h-full min-h-0 flex-col gap-6">
       <form className="shrink-0 space-y-4" onSubmit={handleSubmit(submit)}>
         <PanelFlow>
-          <section className="space-y-4 bg-card p-5">
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
             <PanelTitle step="1" icon={<HardDrive className="size-4" />} title="Local" hint="Choose the folder to watch and which files to pick up." />
             <label className="block space-y-2 text-xs font-semibold">
               Name
@@ -272,13 +272,13 @@ export function WatchersPage() {
                 <Button type="button" variant="outline" onClick={chooseFolder}><FolderOpen className="size-4" /> Browse</Button>
               </div>
               <input type="hidden" {...register("localPath")} />
-              {errors.localPath ? <span className="block font-normal text-red-600">{errors.localPath.message}</span> : null}
+              {errors.localPath ? <span className="block font-normal text-foreground/80">{errors.localPath.message}</span> : null}
             </label>
             <div className="grid gap-4 sm:grid-cols-[1fr_1.4fr]">
               <label className="space-y-2 text-xs font-semibold">
                 Stability delay (seconds)
                 <Input type="number" min={1} max={10} {...register("settlingDelaySeconds", { valueAsNumber: true })} />
-                {errors.settlingDelaySeconds ? <span className="block font-normal text-red-600">Choose a value from 1 to 10.</span> : null}
+                {errors.settlingDelaySeconds ? <span className="block font-normal text-foreground/80">Choose a value from 1 to 10.</span> : null}
               </label>
               <div className="space-y-2 text-xs font-semibold" ref={extensionPickerRef}>
                 <label htmlFor="included-extensions">Included extensions</label>
@@ -312,7 +312,7 @@ export function WatchersPage() {
                     >
                       <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-accent">
                         <input
-                          className="size-4 accent-primary"
+                          className="size-4 accent-brand"
                           type="checkbox"
                           ref={(element) => {
                             if (element) {
@@ -333,7 +333,7 @@ export function WatchersPage() {
                             {group.extensions.map((extension) => (
                               <label key={extension} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 font-normal hover:bg-accent">
                                 <input
-                                  className="size-4 accent-primary"
+                                  className="size-4 accent-brand"
                                   type="checkbox"
                                   checked={selectedExtensions.includes(extension)}
                                   onChange={() => toggleExtension(extension)}
@@ -350,14 +350,14 @@ export function WatchersPage() {
                     </div>
                   ) : null}
                 </div>
-                {errors.extensions ? <span className="block font-normal text-red-600">{errors.extensions.message}</span> : null}
+                {errors.extensions ? <span className="block font-normal text-foreground/80">{errors.extensions.message}</span> : null}
               </div>
             </div>
           </section>
 
           <PanelArrow icon={<ArrowRight className="size-6" />} />
 
-          <section className="space-y-4 bg-card p-5">
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
             <PanelTitle step="2" icon={<Cloud className="size-4" />} title="Google Drive" hint="Choose where detected files will be uploaded." />
             <div className="space-y-2 text-xs font-semibold">
               <label htmlFor="watcher-drive-destination">Google Drive destination</label>
@@ -368,10 +368,10 @@ export function WatchersPage() {
                 </Button>
               </div>
               <input type="hidden" {...register("driveFolderId")} />
-              {errors.driveFolderId ? <span className="block font-normal text-red-600">{errors.driveFolderId.message}</span> : null}
+              {errors.driveFolderId ? <span className="block font-normal text-foreground/80">{errors.driveFolderId.message}</span> : null}
             </div>
-            <p className="flex items-center gap-2 bg-muted/60 px-3 py-2.5 text-[11px] text-muted-foreground">
-              <Telescope className="size-3.5 shrink-0 text-primary" /> Stable matching files enter the shared upload queue automatically. Monitoring stops after 30 seconds without a new matching file, then waits for queued uploads.
+            <p className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/60 px-3.5 py-2.5 text-[11px] text-muted-foreground">
+              <Telescope className="size-3.5 shrink-0 text-brand" /> Stable matching files enter the shared upload queue automatically. Monitoring stops after 30 seconds without a new matching file, then waits for queued uploads.
             </p>
           </section>
         </PanelFlow>
@@ -387,14 +387,14 @@ export function WatchersPage() {
           <span className="text-xs text-muted-foreground">{watchers.length}</span>
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-      {nativeError ? <p className="rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-xs text-red-700 dark:text-red-300">{nativeError}</p> : null}
+      {nativeError ? <p className="rounded-xl border border-foreground/20 bg-foreground/[0.06] px-4 py-3 text-xs text-foreground">{nativeError}</p> : null}
 
       {watchers.length ? (
         <div className="grid gap-4 xl:grid-cols-2">
           {watchers.map((watcher) => (
             <Card key={watcher.id} className="p-5">
               <div className="flex items-start gap-3">
-                <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Telescope className="size-[18px]" /></div>
+                <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-brand/20 bg-brand/10 text-brand"><Telescope className="size-[18px]" /></div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
@@ -404,13 +404,13 @@ export function WatchersPage() {
                     <Badge variant={statusVariant[watcher.status]}>{statusLabel[watcher.status]}</Badge>
                   </div>
                   <div className="mt-4 grid grid-cols-2 gap-2 text-center">
-                    <div className="rounded-xl bg-muted/60 p-2"><p className="text-lg font-semibold">{watcher.filesDetected}</p><p className="text-[10px] text-muted-foreground">Detected</p></div>
-                    <div className="rounded-xl bg-emerald-500/10 p-2"><p className="text-lg font-semibold text-emerald-700 dark:text-emerald-300">{watcher.filesUploaded ?? 0}</p><p className="text-[10px] text-muted-foreground">Uploaded</p></div>
+                    <div className="rounded-xl border border-border/60 bg-muted/60 p-2.5"><p className="text-lg font-semibold">{watcher.filesDetected}</p><p className="text-[10px] text-muted-foreground">Detected</p></div>
+                    <div className="rounded-xl border border-brand/20 bg-brand/10 p-2.5"><p className="text-lg font-semibold text-brand">{watcher.filesUploaded ?? 0}</p><p className="text-[10px] text-muted-foreground">Uploaded</p></div>
                   </div>
                   <div className="mt-3 space-y-1 text-[11px] text-muted-foreground">
                     <p>{watcher.includeExtensions.map((value) => `.${value}`).join(", ")} · stable for {watcher.settlingDelayMs / 1_000}s</p>
                     <p className="flex items-center gap-1"><Clock3 className="size-3" /> Last activity {watcher.lastActivityAt ? formatRelativeTime(watcher.lastActivityAt) : "—"}</p>
-                    {watcher.errorMessage ? <p className="text-red-600 dark:text-red-300">{watcher.errorMessage}</p> : null}
+                    {watcher.errorMessage ? <p className="text-foreground/85">{watcher.errorMessage}</p> : null}
                   </div>
                   <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border/60 pt-3">
                     {watcher.driveWebViewLink ? (
@@ -427,7 +427,7 @@ export function WatchersPage() {
           ))}
         </div>
       ) : (
-        <p className="border border-dashed border-border px-4 py-8 text-center text-xs text-muted-foreground">
+        <p className="rounded-2xl border border-dashed border-border bg-card/40 px-4 py-8 text-center text-xs text-muted-foreground">
           No folder watchers yet. Set one up above to detect stable files and upload them automatically.
         </p>
       )}

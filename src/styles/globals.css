@@ -4,21 +4,24 @@
 
 @theme inline {
   --font-sans: "Lexend", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  --radius-xs: 0;
-  --radius-sm: 0;
-  --radius-md: 0;
-  --radius-lg: 0;
-  --radius-xl: 0;
-  --radius-2xl: 0;
-  --radius-3xl: 0;
-  --radius-4xl: 0;
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.75rem;
+  --radius-xl: 0.875rem;
+  --radius-2xl: 1.125rem;
+  --radius-3xl: 1.5rem;
+  --radius-4xl: 2rem;
   --color-field: var(--field);
+  --color-sidebar: var(--sidebar);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -26,6 +29,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -38,48 +42,52 @@
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   color-scheme: light;
-  --background: oklch(0.99 0 0);
-  --foreground: oklch(0.2 0 0);
-  --card: oklch(0.965 0 0);
-  --card-foreground: oklch(0.2 0 0);
-  --primary: #2c5745;
-  --primary-foreground: oklch(0.99 0.005 160);
-  --secondary: oklch(0.95 0 0);
-  --secondary-foreground: oklch(0.26 0 0);
-  --muted: oklch(0.945 0 0);
-  --muted-foreground: oklch(0.5 0 0);
-  --accent: oklch(0.92 0 0);
-  --accent-foreground: oklch(0.3 0 0);
-  --field: oklch(0.94 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.89 0 0);
-  --input: oklch(0.86 0 0);
-  --ring: #2c5745;
-  --grid-line: oklch(0.42 0 0 / 0.09);
-  --grid-glow: oklch(0.85 0 0 / 0.35);
+  --background: #f5f5f7;
+  --sidebar: #ffffff;
+  --foreground: #0e0e10;
+  --card: #ffffff;
+  --card-foreground: #0e0e10;
+  --primary: #111113;
+  --primary-foreground: #ffffff;
+  --brand: #2c5745;
+  --brand-foreground: oklch(0.99 0.005 160);
+  --secondary: #ededf0;
+  --secondary-foreground: #18181b;
+  --muted: #f0f0f2;
+  --muted-foreground: #6c6c73;
+  --accent: #e8e8ec;
+  --accent-foreground: #0e0e10;
+  --field: #f3f3f5;
+  --destructive: #27272a;
+  --destructive-foreground: #ffffff;
+  --border: oklch(0 0 0 / 0.09);
+  --input: oklch(0 0 0 / 0.13);
+  --ring: oklch(0 0 0 / 0.35);
 }
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.15 0 0);
-  --foreground: oklch(0.96 0 0);
-  --card: oklch(0.19 0 0);
-  --card-foreground: oklch(0.96 0 0);
-  --primary: oklch(0.75 0.15 160);
-  --primary-foreground: oklch(0.15 0.03 160);
-  --secondary: oklch(0.24 0 0);
-  --secondary-foreground: oklch(0.95 0 0);
-  --muted: oklch(0.22 0 0);
-  --muted-foreground: oklch(0.7 0 0);
-  --accent: oklch(0.27 0 0);
-  --accent-foreground: oklch(0.95 0 0);
-  --field: oklch(0.225 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(0.75 0.15 160 / 0.2);
-  --input: oklch(0.75 0.15 160 / 0.26);
-  --ring: oklch(0.75 0.15 160);
-  --grid-line: oklch(0.75 0.15 160 / 0.08);
-  --grid-glow: oklch(0.45 0 0 / 0.3);
+  --background: #0d0d0f;
+  --sidebar: #111113;
+  --foreground: #f5f5f7;
+  --card: #17171a;
+  --card-foreground: #f5f5f7;
+  --primary: #ffffff;
+  --primary-foreground: #0b0b0d;
+  --brand: oklch(0.75 0.15 160);
+  --brand-foreground: oklch(0.15 0.03 160);
+  --secondary: #222226;
+  --secondary-foreground: #f5f5f7;
+  --muted: #1e1e22;
+  --muted-foreground: #8e8e95;
+  --accent: #26262b;
+  --accent-foreground: #ffffff;
+  --field: #1c1c20;
+  --destructive: #d4d4d8;
+  --destructive-foreground: #0b0b0d;
+  --border: oklch(1 0 0 / 0.08);
+  --input: oklch(1 0 0 / 0.12);
+  --ring: oklch(1 0 0 / 0.4);
 }
 
 * {
@@ -99,17 +107,11 @@ body,
 body {
   overflow: hidden;
   background-color: var(--background);
-  background-image:
-    radial-gradient(60% 50% at 8% 0%, var(--grid-glow), transparent 70%),
-    linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-  background-size: auto, 32px 32px, 32px 32px;
-  background-attachment: fixed;
 }
 
 ::selection {
-  background: var(--primary);
-  color: var(--primary-foreground);
+  background: var(--brand);
+  color: var(--brand-foreground);
 }
 
 button,
@@ -129,8 +131,12 @@ button {
 
 ::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
-  border-radius: 0;
-  background: color-mix(in srgb, var(--muted-foreground) 42%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--muted-foreground) 40%, transparent);
   background-clip: padding-box;
 }
 
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted-foreground) 65%, transparent);
+  background-clip: padding-box;
+}

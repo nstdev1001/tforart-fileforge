@@ -14,6 +14,7 @@ interface AppState {
   tasks: Task[];
   removedTaskIds: string[];
   setActiveView: (view: AppView) => void;
+  setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebar: () => void;
   setTheme: (theme: Theme) => void;
   mergeTasks: (tasks: Task[]) => void;
@@ -38,10 +39,11 @@ export const useAppStore = create<AppState>()(
     (set) => ({
       activeView: "dashboard",
       sidebarCollapsed: false,
-      theme: "system",
+      theme: "dark",
       tasks: [],
       removedTaskIds: [],
       setActiveView: (activeView) => set({ activeView }),
+      setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
       toggleSidebar: () =>
         set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
       setTheme: (theme) => set({ theme }),
@@ -68,7 +70,6 @@ export const useAppStore = create<AppState>()(
       name: "fileforge-preferences",
       partialize: (state) => ({
         theme: state.theme,
-        sidebarCollapsed: state.sidebarCollapsed,
       }),
     },
   ),

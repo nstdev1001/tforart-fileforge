@@ -18,9 +18,9 @@ export function TasksPage() {
   return (
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1">
+        <div className="flex flex-wrap gap-1 rounded-2xl border border-border bg-card p-1">
           {(["all", ...TASK_STATUSES] as Filter[]).map((status) => (
-            <button key={status} onClick={() => setFilter(status)} className={cn("rounded-lg px-3 py-1.5 text-xs font-medium capitalize text-muted-foreground transition-colors", filter === status && "bg-primary text-primary-foreground")}>
+            <button key={status} onClick={() => setFilter(status)} className={cn("rounded-xl px-3 py-1.5 text-xs font-medium capitalize text-muted-foreground transition-colors hover:text-foreground", filter === status && "bg-primary text-primary-foreground hover:text-primary-foreground")}>
               {status === "all" ? "All" : taskStatusLabel[status]}
             </button>
           ))}

@@ -27,9 +27,9 @@ export function UpdateBanner() {
   return (
     <aside
       aria-label="Thông báo cập nhật ứng dụng"
-      className="fixed bottom-5 right-5 z-[90] flex max-w-sm items-center gap-3 rounded-2xl border border-primary/25 bg-card/95 p-3.5 pl-4 text-card-foreground shadow-xl backdrop-blur-md animate-in slide-in-from-bottom-4 duration-300"
+      className="fixed bottom-5 right-5 z-[90] flex max-w-sm items-center gap-3 rounded-2xl border border-brand/25 bg-card/95 p-3.5 pl-4 text-card-foreground shadow-xl backdrop-blur-md animate-in slide-in-from-bottom-4 duration-300"
     >
-      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl border border-brand/20 bg-brand/10 text-brand">
         <Sparkles className="size-4.5" />
       </div>
 

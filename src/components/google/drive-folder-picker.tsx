@@ -224,7 +224,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] grid place-items-center bg-black/45 p-6 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[100] grid place-items-center bg-black/60 p-6 backdrop-blur-sm"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -239,7 +239,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
         onKeyDown={keepFocusInside}
       >
         <div className="flex items-start gap-3 border-b border-border/70 p-5">
-          <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+          <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-brand/20 bg-brand/10 text-brand">
             <Cloud className="size-5" />
           </div>
           <div className="min-w-0 flex-1">
@@ -343,7 +343,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
                 {creatingFolder ? "Creating..." : "Create folder"}
               </Button>
             </div>
-            {createFolderError ? <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-300">{createFolderError}</p> : null}
+            {createFolderError ? <p role="alert" className="mt-2 text-xs font-medium text-foreground/85">{createFolderError}</p> : null}
           </form>
         ) : null}
 
@@ -367,7 +367,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
                 <CloudOff className="mx-auto size-8 text-muted-foreground/60" />
                 <p className="mt-3 text-sm font-semibold">Google Drive is disconnected</p>
                 <p className="mt-1 text-xs text-muted-foreground">The old session was signed out. Connect to sign in again.</p>
-                {error ? <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-300">{error}</p> : null}
+                {error ? <p role="alert" className="mt-2 text-xs font-medium text-foreground/85">{error}</p> : null}
                 <Button className="mt-4" type="button" size="sm" disabled={authBusy !== null} onClick={() => void reconnect()}>
                   {authBusy === "connect" ? <LoaderCircle className="size-3.5 animate-spin" /> : <LogIn className="size-3.5" />}
                   {authBusy === "connect" ? "Waiting for browser" : "Connect Google Drive"}
@@ -378,7 +378,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
             <div className="grid min-h-56 place-items-center px-6 text-center">
               <div>
                 <p className="text-sm font-semibold">{authLost ? "Google Drive connection lost" : "Could not load this folder"}</p>
-                <p role="alert" className="mt-1 text-xs text-red-600 dark:text-red-300">{error}</p>
+                <p role="alert" className="mt-1 text-xs font-medium text-foreground/85">{error}</p>
                 {authLost ? <p className="mt-1 text-xs text-muted-foreground">Try again to sign out the old session and connect a new one.</p> : null}
                 <Button
                   className="mt-4"
@@ -406,7 +406,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
                   className="flex min-w-0 items-center gap-3 rounded-xl border border-transparent px-3 py-3 text-left transition-colors hover:border-border hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => openFolder(item)}
                 >
-                  <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                  <div className="grid size-9 shrink-0 place-items-center rounded-xl border border-brand/20 bg-brand/10 text-brand">
                     <Folder className="size-[18px] fill-current/15" />
                   </div>
                   <span className="min-w-0 flex-1 truncate text-xs font-medium">{item.name}</span>

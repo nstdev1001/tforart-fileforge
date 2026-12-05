@@ -90,7 +90,7 @@ export function UpdateModal() {
 
         {/* Header with Icon and Title */}
         <div className="flex items-start gap-4">
-          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary shadow-inner">
+          <div className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-brand/20 bg-brand/10 text-brand shadow-inner">
             <Sparkles className="size-6 animate-pulse" />
           </div>
 
@@ -110,7 +110,7 @@ export function UpdateModal() {
             <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
               <span className="font-mono">{currentVersion}</span>
               <ArrowRight className="size-3 text-muted-foreground/60" />
-              <span className="font-mono font-semibold text-primary">{newVersion}</span>
+              <span className="font-mono font-semibold text-brand">{newVersion}</span>
               {updateInfo.date && (
                 <span className="ml-2 text-[11px] text-muted-foreground/80">
                   • {new Date(updateInfo.date).toLocaleDateString("vi-VN")}
@@ -134,13 +134,13 @@ export function UpdateModal() {
 
         {/* Progress or Download Status */}
         {isDownloading && (
-          <div className="mt-5 space-y-2.5 rounded-xl border border-primary/20 bg-primary/[0.04] p-4">
+          <div className="mt-5 space-y-2.5 rounded-xl border border-brand/20 bg-brand/[0.06] p-4">
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-2 font-medium text-foreground">
-                <Loader2 className="size-3.5 animate-spin text-primary" />
+                <Loader2 className="size-3.5 animate-spin text-brand" />
                 Đang tải gói cài đặt...
               </span>
-              <span className="font-mono font-semibold text-primary">
+              <span className="font-mono font-semibold text-brand">
                 {downloadProgress}%
               </span>
             </div>
@@ -156,11 +156,11 @@ export function UpdateModal() {
 
         {/* Downloaded / Ready to Restart */}
         {status === "downloaded" && (
-          <div className="mt-5 flex items-center gap-3 rounded-xl border border-emerald-500/20 bg-emerald-500/[0.08] p-4 text-emerald-700 dark:text-emerald-300">
-            <CheckCircle2 className="size-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+          <div className="mt-5 flex items-center gap-3 rounded-xl border border-brand/25 bg-brand/10 p-4 text-brand">
+            <CheckCircle2 className="size-5 shrink-0 text-brand" />
             <div className="text-xs">
               <p className="font-semibold">Đã tải bản cập nhật thành công!</p>
-              <p className="mt-0.5 text-[11px] text-emerald-800/80 dark:text-emerald-200/80">
+              <p className="mt-0.5 text-[11px] text-foreground/80">
                 Khởi động lại ứng dụng để hoàn tất việc cài đặt phiên bản mới.
               </p>
             </div>
@@ -169,11 +169,11 @@ export function UpdateModal() {
 
         {/* Error message */}
         {status === "error" && errorMessage && (
-          <div className="mt-5 flex items-start gap-3 rounded-xl border border-red-500/20 bg-red-500/[0.08] p-3.5 text-red-700 dark:text-red-300">
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-red-600 dark:text-red-400" />
+          <div className="mt-5 flex items-start gap-3 rounded-xl border border-foreground/25 bg-foreground/[0.06] p-3.5 text-foreground">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-foreground" />
             <div className="flex-1 text-xs">
               <p className="font-semibold">Không thể cập nhật</p>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-red-800/80 dark:text-red-200/80">
+              <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
                 {errorMessage}
               </p>
             </div>

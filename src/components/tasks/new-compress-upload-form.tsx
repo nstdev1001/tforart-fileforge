@@ -107,7 +107,7 @@ export function NewCompressUploadForm({ onClose }: { onClose: () => void }) {
     <>
       <form className="space-y-4" onSubmit={handleSubmit(submit)}>
         <PanelFlow>
-          <section className="space-y-4 bg-card p-5">
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
             <PanelTitle step="1" icon={<HardDrive className="size-4" />} title="Local" hint="Choose what to compress on this computer." />
             <div className="space-y-2 text-xs font-semibold">
               <label htmlFor="upload-source">Source folder</label>
@@ -115,14 +115,14 @@ export function NewCompressUploadForm({ onClose }: { onClose: () => void }) {
                 <Input id="upload-source" readOnly value={sourcePath} placeholder="Choose a local folder" className="min-w-0 flex-1" />
                 <Button type="button" variant="outline" onClick={chooseFolder}><FolderOpen className="size-4" /> Browse</Button>
               </div>
-              {errors.sourcePath ? <span className="block font-normal text-red-600">{errors.sourcePath.message}</span> : null}
+              {errors.sourcePath ? <span className="block font-normal text-foreground/80">{errors.sourcePath.message}</span> : null}
             </div>
             <label className="block space-y-2 text-xs font-semibold">
               ZIP filename
               <Input placeholder="project-export.zip" {...register("archiveName")} />
             </label>
-            <div className="flex flex-wrap items-center gap-2 bg-muted/60 px-3 py-2.5 text-[11px] text-muted-foreground">
-              <Archive className="size-3.5 shrink-0 text-primary" />
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-muted/60 px-3.5 py-2.5 text-[11px] text-muted-foreground">
+              <Archive className="size-3.5 shrink-0 text-brand" />
               <span className="min-w-0 flex-1 truncate">
                 {sevenZip === null
                   ? "Checking 7-Zip..."
@@ -140,7 +140,7 @@ export function NewCompressUploadForm({ onClose }: { onClose: () => void }) {
 
           <PanelArrow icon={<ArrowRight className="size-6" />} />
 
-          <section className="space-y-4 bg-card p-5">
+          <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
             <PanelTitle step="2" icon={<Cloud className="size-4" />} title="Google Drive" hint="Choose where the ZIP will be uploaded." />
             <div className="space-y-2 text-xs font-semibold">
               <label htmlFor="upload-drive-destination">Google Drive destination</label>
@@ -152,17 +152,17 @@ export function NewCompressUploadForm({ onClose }: { onClose: () => void }) {
               </div>
               <input type="hidden" {...register("driveFolderId")} />
             </div>
-            <label className="flex h-10 items-center gap-2 border border-border bg-background/60 px-3 text-xs font-medium">
-              <input type="checkbox" className="size-4 accent-[var(--primary)]" {...register("makePublic")} />
+            <label className="flex h-10 items-center gap-2 rounded-xl border border-border bg-field px-3.5 text-xs font-medium">
+              <input type="checkbox" className="size-4 accent-brand" {...register("makePublic")} />
               Anyone with link can view
             </label>
-            <p className="flex items-center gap-2 bg-muted/60 px-3 py-2.5 text-[11px] text-muted-foreground">
-              <ShieldCheck className="size-3.5 shrink-0 text-primary" /> Temporary ZIP is deleted after a successful upload.
+            <p className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/60 px-3.5 py-2.5 text-[11px] text-muted-foreground">
+              <ShieldCheck className="size-3.5 shrink-0 text-brand" /> Temporary ZIP is deleted after a successful upload.
             </p>
           </section>
         </PanelFlow>
 
-        {error ? <p role="alert" className="bg-red-500/10 px-3 py-2 text-xs text-red-700 dark:text-red-300">{error}</p> : null}
+        {error ? <p role="alert" className="rounded-xl border border-foreground/20 bg-foreground/[0.06] px-3.5 py-2.5 text-xs text-foreground">{error}</p> : null}
 
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>

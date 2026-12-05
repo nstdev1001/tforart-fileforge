@@ -30,7 +30,7 @@ export function UpdaterSettings() {
   return (
     <Card>
       <CardHeader className="flex-row items-start gap-3 border-b border-border/70">
-        <Sparkles className="mt-0.5 size-5 text-primary" />
+        <Sparkles className="mt-0.5 size-5 text-brand" />
         <div className="flex-1">
           <CardTitle>Cập nhật ứng dụng</CardTitle>
           <CardDescription>
@@ -46,7 +46,7 @@ export function UpdaterSettings() {
               <span className="text-xs font-semibold text-foreground">
                 Phiên bản hiện tại:
               </span>
-              <span className="font-mono text-xs font-bold text-primary">
+              <span className="font-mono text-xs font-bold text-brand">
                 {currentVersionStr}
               </span>
               {hasUpdate ? (
@@ -68,21 +68,21 @@ export function UpdaterSettings() {
 
             <div className="text-[11px] text-muted-foreground">
               {isChecking ? (
-                <span className="flex items-center gap-1.5 text-primary">
+                <span className="flex items-center gap-1.5 text-brand">
                   <Loader2 className="size-3 animate-spin" />
                   Đang kiểm tra bản cập nhật trên máy chủ...
                 </span>
               ) : hasUpdate ? (
-                <span className="text-primary font-medium">
+                <span className="font-medium text-brand">
                   Phiên bản {updateInfo?.version} đã sẵn sàng để cài đặt.
                 </span>
               ) : status === "up-to-date" ? (
-                <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
+                <span className="flex items-center gap-1 text-brand">
                   <CheckCircle2 className="size-3" />
                   Bạn đang sử dụng phiên bản mới nhất của ứng dụng.
                 </span>
               ) : status === "error" ? (
-                <span className="flex items-center gap-1 text-red-600 dark:text-red-400">
+                <span className="flex items-center gap-1 font-medium text-foreground">
                   <AlertCircle className="size-3" />
                   {errorMessage || "Không thể kiểm tra cập nhật. Vui lòng thử lại sau."}
                 </span>
@@ -123,7 +123,7 @@ export function UpdaterSettings() {
               className="gap-1.5"
             >
               <RefreshCw
-                className={`size-3.5 ${isChecking ? "animate-spin text-primary" : ""}`}
+                className={`size-3.5 ${isChecking ? "animate-spin text-brand" : ""}`}
               />
               {isChecking ? "Đang kiểm tra..." : "Kiểm tra cập nhật"}
             </Button>

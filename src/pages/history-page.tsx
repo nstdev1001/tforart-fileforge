@@ -11,11 +11,11 @@ import { useAppStore } from "@/store/app-store";
 import { taskStageLabel, taskStatusLabel, type TaskLog } from "@/types/task";
 
 const levelTone: Record<TaskLog["level"], string> = {
-  trace: "bg-muted-foreground",
-  debug: "bg-slate-400",
-  info: "bg-sky-500",
-  warn: "bg-amber-500",
-  error: "bg-red-500",
+  trace: "bg-muted-foreground/45",
+  debug: "bg-muted-foreground/70",
+  info: "bg-brand",
+  warn: "bg-brand/70",
+  error: "bg-foreground",
 };
 
 export function HistoryPage() {
@@ -80,7 +80,7 @@ export function HistoryPage() {
     <div className="grid min-h-[560px] gap-5 lg:grid-cols-[320px_1fr]">
       <Card className="overflow-hidden">
         <CardHeader className="border-b border-border/70">
-          <CardTitle className="flex items-center gap-2"><FileClock className="size-4 text-primary" /> Task history</CardTitle>
+          <CardTitle className="flex items-center gap-2"><FileClock className="size-4 text-brand" /> Task history</CardTitle>
           <CardDescription>{tasks.length} persisted task{tasks.length === 1 ? "" : "s"}</CardDescription>
         </CardHeader>
         <div className="max-h-[650px] overflow-y-auto p-2">
@@ -90,8 +90,8 @@ export function HistoryPage() {
               key={task.id}
               onClick={() => setSelectedId(task.id)}
               className={cn(
-                "w-full rounded-xl px-3 py-3 text-left transition-colors hover:bg-accent",
-                selectedId === task.id && "bg-primary/[0.08]",
+                "w-full rounded-xl px-3 py-3 text-left transition-colors hover:bg-accent/70",
+                selectedId === task.id && "bg-accent text-foreground",
               )}
             >
               <span className="block truncate text-xs font-semibold">{task.name}</span>
@@ -128,12 +128,12 @@ export function HistoryPage() {
           {selectedWatcher ? (
             <div className="space-y-5">
               <div className="grid grid-cols-2 gap-3 text-center">
-                <div className="rounded-xl bg-muted/60 p-4">
+                <div className="rounded-xl border border-border/60 bg-muted/60 p-4">
                   <p className="text-2xl font-semibold">{selectedWatcher.filesDetected ?? 0}</p>
                   <p className="mt-1 text-[11px] text-muted-foreground">Detected</p>
                 </div>
-                <div className="rounded-xl bg-emerald-500/10 p-4">
-                  <p className="text-2xl font-semibold text-emerald-700 dark:text-emerald-300">{selectedWatcher.filesUploaded ?? 0}</p>
+                <div className="rounded-xl border border-brand/20 bg-brand/10 p-4">
+                  <p className="text-2xl font-semibold text-brand">{selectedWatcher.filesUploaded ?? 0}</p>
                   <p className="mt-1 text-[11px] text-muted-foreground">Uploaded</p>
                 </div>
               </div>
@@ -145,11 +145,11 @@ export function HistoryPage() {
                 <Progress
                   value={selectedWatcher.status === "completed" ? 100 : selectedWatcher.progress}
                   label="Watcher progress"
-                  indicatorClassName={selectedWatcher.status === "failed" ? "bg-red-500" : "bg-primary"}
+                  indicatorClassName={selectedWatcher.status === "failed" ? "bg-foreground/45" : "bg-brand"}
                 />
               </div>
               {selectedWatcher.errorMessage ? (
-                <p className="rounded-xl bg-red-500/10 px-4 py-3 text-xs text-red-600 dark:text-red-300">{selectedWatcher.errorMessage}</p>
+                <p className="rounded-xl border border-foreground/20 bg-foreground/[0.06] px-4 py-3 text-xs text-foreground">{selectedWatcher.errorMessage}</p>
               ) : null}
               <p className="text-xs leading-relaxed text-muted-foreground">
                 Individual watched-file tasks and logs are hidden; this record summarizes the folder watcher.
@@ -161,9 +161,9 @@ export function HistoryPage() {
             <ol className="relative ml-2 border-l border-border/80">
               {logs.map((log) => (
                 <li key={log.id} className="relative pb-5 pl-6 last:pb-0">
-                  <span className={cn("absolute -left-1 top-1 size-2 rounded-none ring-4 ring-card", levelTone[log.level])} />
+                  <span className={cn("absolute -left-1 top-1 size-2 rounded-full ring-4 ring-card", levelTone[log.level])} />
                   <div className="flex flex-wrap items-center gap-2">
-                    <code className="text-[11px] font-semibold text-primary">{log.event}</code>
+                    <code className="text-[11px] font-semibold text-brand">{log.event}</code>
                     <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{log.level}</span>
                     <time className="ml-auto text-[10px] text-muted-foreground">{new Date(log.createdAt).toLocaleString()}</time>
                   </div>
