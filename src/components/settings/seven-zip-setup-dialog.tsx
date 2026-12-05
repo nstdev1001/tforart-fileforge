@@ -11,13 +11,14 @@ import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useI18n } from "@/lib/i18n";
+import { toErrorMessage } from "@/lib/seven-zip";
 import {
   getSevenZipStatus,
   openSevenZipDownloadPage,
   setSevenZipPath,
   type SevenZipStatus,
 } from "@/lib/tauri";
-import { toErrorMessage } from "@/lib/seven-zip";
 
 const DOWNLOAD_URL = "https://www.7-zip.org/download.html";
 
@@ -38,6 +39,7 @@ export function SevenZipSetupDialog({
   onClose,
   onReady,
 }: SevenZipSetupDialogProps) {
+  const { t } = useI18n();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const actionRef = useRef<DialogAction | null>(null);
@@ -112,7 +114,7 @@ export function SevenZipSetupDialog({
     setNotice(null);
     try {
       await openSevenZipDownloadPage();
-      setNotice("The official download page is open. Install 7-Zip, then choose Check again.");
+      setNotice(t.sevenZipDialog.downloadOpenedNotice);
     } catch (reason) {
       setError(toErrorMessage(reason));
     } finally {
@@ -129,7 +131,7 @@ export function SevenZipSetupDialog({
       if (status.available) {
         finish(status);
       } else {
-        setError("7-Zip is still not detected. Finish the installation or enter the path to 7z.exe below.");
+        setError(t.sevenZipDialog.stillNotDetected);
       }
     } catch (reason) {
       setError(toErrorMessage(reason));
@@ -142,7 +144,7 @@ export function SevenZipSetupDialog({
     event.preventDefault();
     const trimmedPath = path.trim();
     if (!trimmedPath) {
-      setError("Enter the full path to 7z.exe.");
+      setError(t.sevenZipDialog.enterPathError);
       return;
     }
 
@@ -152,7 +154,7 @@ export function SevenZipSetupDialog({
     try {
       const status = await setSevenZipPath(trimmedPath);
       if (!status.available) {
-        setError("The selected executable could not be verified as 7-Zip.");
+        setError(t.sevenZipDialog.verifyFailed);
         return;
       }
       finish(status);
@@ -187,20 +189,20 @@ export function SevenZipSetupDialog({
           </div>
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="text-sm font-semibold">
-              {currentPath ? "Configure 7-Zip" : "7-Zip is required"}
+              {currentPath ? t.sevenZipDialog.configureTitle : t.sevenZipDialog.requiredTitle}
             </h2>
             <p id={descriptionId} className="mt-1 text-xs leading-relaxed text-muted-foreground">
               {currentPath
-                ? "Choose a different 7z.exe or verify the installation that Tforart FileForge is currently using."
-                : "Tforart FileForge needs 7-Zip to create and extract ZIP archives. Install it from the official site or configure an existing 7z.exe."}
+                ? t.sevenZipDialog.configureDescription
+                : t.sevenZipDialog.requiredDescription}
             </p>
           </div>
         </div>
 
         <div className="mt-5 rounded-xl border border-border/70 bg-muted/45 p-4">
-          <p className="text-xs font-semibold">Option 1 — Install 7-Zip</p>
+          <p className="text-xs font-semibold">{t.sevenZipDialog.option1Title}</p>
           <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-            Download the Windows installer from <span className="font-medium text-foreground">{DOWNLOAD_URL}</span>. After installation, return here and check again.
+            {t.sevenZipDialog.option1Prefix} <span className="font-medium text-foreground">{DOWNLOAD_URL}</span>{t.sevenZipDialog.option1Suffix}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button
@@ -211,17 +213,17 @@ export function SevenZipSetupDialog({
               disabled={action !== null}
             >
               {action === "download" ? <LoaderCircle className="size-4 animate-spin" /> : <ExternalLink className="size-4" />}
-              Open official download
+              {t.sevenZipDialog.openDownload}
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={checkAgain} disabled={action !== null}>
               {action === "check" ? <LoaderCircle className="size-4 animate-spin" /> : <RefreshCw className="size-4" />}
-              Check again
+              {t.sevenZipDialog.checkAgain}
             </Button>
           </div>
         </div>
 
         <form className="mt-4 rounded-xl border border-border/70 p-4" onSubmit={savePath}>
-          <label htmlFor={pathId} className="text-xs font-semibold">Option 2 — Enter the path to 7z.exe</label>
+          <label htmlFor={pathId} className="block text-xs font-semibold">{t.sevenZipDialog.option2Title}</label>
           <div className="mt-2 flex flex-col gap-2 sm:flex-row">
             <Input
               id={pathId}
@@ -234,11 +236,11 @@ export function SevenZipSetupDialog({
             />
             <Button type="submit" size="sm" disabled={action !== null || !path.trim()}>
               {action === "save" ? <LoaderCircle className="size-4 animate-spin" /> : <Save className="size-4" />}
-              Save and verify
+              {t.sevenZipDialog.saveAndVerify}
             </Button>
           </div>
           <p className="mt-2 text-[11px] text-muted-foreground">
-            The file must exist and its name must be 7z.exe.
+            {t.sevenZipDialog.fileRequirement}
           </p>
         </form>
 
@@ -255,7 +257,7 @@ export function SevenZipSetupDialog({
 
         <div className="mt-5 flex justify-end">
           <Button type="button" size="sm" variant="ghost" onClick={onClose} disabled={action !== null}>
-            Not now
+            {t.sevenZipDialog.notNow}
           </Button>
         </div>
       </div>

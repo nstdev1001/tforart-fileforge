@@ -2,9 +2,11 @@ import { useState } from "react";
 
 import { NewDownloadExtractForm } from "@/components/tasks/new-download-extract-form";
 import { TaskCard } from "@/components/tasks/task-card";
+import { useI18n } from "@/lib/i18n";
 import { useAppStore } from "@/store/app-store";
 
 export function DownloadPage() {
+  const { t } = useI18n();
   const tasks = useAppStore((state) => state.tasks);
   const [formKey, setFormKey] = useState(0);
   const items = tasks.filter((task) => task.kind === "download-extract");
@@ -15,9 +17,9 @@ export function DownloadPage() {
         <NewDownloadExtractForm key={formKey} onClose={() => setFormKey((key) => key + 1)} />
       </div>
 
-      <section aria-label="Download tasks" className="flex min-h-0 flex-1 flex-col gap-3">
+      <section aria-label={t.downloadPage.sectionAria} className="flex min-h-0 flex-1 flex-col gap-3">
         <div className="flex shrink-0 items-center justify-between border-b border-border pb-2">
-          <h2 className="text-sm font-semibold">Download tasks</h2>
+          <h2 className="text-sm font-semibold">{t.downloadPage.heading}</h2>
           <span className="text-xs text-muted-foreground">{items.length}</span>
         </div>
         {items.length ? (
@@ -28,7 +30,7 @@ export function DownloadPage() {
           </div>
         ) : (
           <p className="rounded-2xl border border-dashed border-border bg-card/40 px-4 py-8 text-center text-xs text-muted-foreground">
-            No download & extract tasks yet. Tasks you start above will appear here.
+            {t.downloadPage.empty}
           </p>
         )}
       </section>

@@ -6,17 +6,20 @@ import type { Task } from "@/types/task";
 
 export type AppView = "dashboard" | "upload" | "download" | "watchers" | "tasks" | "history" | "settings";
 export type Theme = "light" | "dark" | "system";
+export type Language = "en" | "vi";
 
 interface AppState {
   activeView: AppView;
   sidebarCollapsed: boolean;
   theme: Theme;
+  language: Language;
   tasks: Task[];
   removedTaskIds: string[];
   setActiveView: (view: AppView) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebar: () => void;
   setTheme: (theme: Theme) => void;
+  setLanguage: (language: Language) => void;
   mergeTasks: (tasks: Task[]) => void;
   upsertTask: (task: Task) => void;
   removeTask: (taskId: string) => void;
@@ -40,6 +43,7 @@ export const useAppStore = create<AppState>()(
       activeView: "dashboard",
       sidebarCollapsed: false,
       theme: "dark",
+      language: "en",
       tasks: [],
       removedTaskIds: [],
       setActiveView: (activeView) => set({ activeView }),
@@ -47,6 +51,7 @@ export const useAppStore = create<AppState>()(
       toggleSidebar: () =>
         set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
       setTheme: (theme) => set({ theme }),
+      setLanguage: (language) => set({ language }),
       mergeTasks: (tasks) =>
         set((state) => ({
           tasks: mergeOrderedTasks(
@@ -70,6 +75,7 @@ export const useAppStore = create<AppState>()(
       name: "fileforge-preferences",
       partialize: (state) => ({
         theme: state.theme,
+        language: state.language,
       }),
     },
   ),

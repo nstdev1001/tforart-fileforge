@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Archive, Cloud, FolderOpen, HardDrive, LoaderCircle, ShieldCheck, Wrench } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Archive, ArrowRight, Cloud, FolderOpen, HardDrive, LoaderCircle, ShieldCheck, Wrench } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
@@ -9,6 +9,7 @@ import { SevenZipSetupDialog } from "@/components/settings/seven-zip-setup-dialo
 import { PanelArrow, PanelFlow, PanelTitle } from "@/components/tasks/form-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useI18n } from "@/lib/i18n";
 import { isMissingSevenZipError, toErrorMessage, unavailableSevenZipStatus } from "@/lib/seven-zip";
 import {
   getSevenZipStatus,
@@ -18,16 +19,15 @@ import {
 } from "@/lib/tauri";
 import { useAppStore } from "@/store/app-store";
 
-const formSchema = z.object({
-  sourcePath: z.string().min(1, "Choose a source folder."),
-  archiveName: z.string().max(180),
-  driveFolderId: z.string().min(1),
-  makePublic: z.boolean(),
-});
-
-type FormValues = z.infer<typeof formSchema>;
+interface FormValues {
+  sourcePath: string;
+  archiveName: string;
+  driveFolderId: string;
+  makePublic: boolean;
+}
 
 export function NewCompressUploadForm({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
   const upsertTask = useAppStore((state) => state.upsertTask);
   const [sevenZip, setSevenZip] = useState<SevenZipStatus | null>(null);
   const [sevenZipDialogOpen, setSevenZipDialogOpen] = useState(false);
@@ -35,6 +35,18 @@ export function NewCompressUploadForm({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [showDrivePicker, setShowDrivePicker] = useState(false);
   const [driveFolderName, setDriveFolderName] = useState("My Drive");
+
+  const formSchema = useMemo(
+    () =>
+      z.object({
+        sourcePath: z.string().min(1, t.uploadForm.sourceRequired),
+        archiveName: z.string().max(180),
+        driveFolderId: z.string().min(1),
+        makePublic: z.boolean(),
+      }),
+    [t],
+  );
+
   const { register, handleSubmit, setValue, watch, formState: { errors, isSubmitting, isValid } } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     mode: "onChange",
@@ -108,31 +120,31 @@ export function NewCompressUploadForm({ onClose }: { onClose: () => void }) {
       <form className="space-y-4" onSubmit={handleSubmit(submit)}>
         <PanelFlow>
           <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
-            <PanelTitle step="1" icon={<HardDrive className="size-4" />} title="Local" hint="Choose what to compress on this computer." />
-            <div className="space-y-2 text-xs font-semibold">
-              <label htmlFor="upload-source">Source folder</label>
+            <PanelTitle step="1" icon={<HardDrive className="size-4" />} title={t.common.local} hint={t.uploadForm.localHint} />
+            <div className="flex flex-col gap-2 text-xs font-semibold">
+              <label className="block" htmlFor="upload-source">{t.uploadForm.sourceFolder}</label>
               <div className="flex gap-2">
-                <Input id="upload-source" readOnly value={sourcePath} placeholder="Choose a local folder" className="min-w-0 flex-1" />
-                <Button type="button" variant="outline" onClick={chooseFolder}><FolderOpen className="size-4" /> Browse</Button>
+                <Input id="upload-source" readOnly value={sourcePath} placeholder={t.uploadForm.sourcePlaceholder} className="min-w-0 flex-1" />
+                <Button type="button" variant="outline" onClick={chooseFolder}><FolderOpen className="size-4" /> {t.common.browse}</Button>
               </div>
               {errors.sourcePath ? <span className="block font-normal text-foreground/80">{errors.sourcePath.message}</span> : null}
             </div>
-            <label className="block space-y-2 text-xs font-semibold">
-              ZIP filename
-              <Input placeholder="project-export.zip" {...register("archiveName")} />
+            <label className="flex flex-col gap-2 text-xs font-semibold">
+              <span>{t.uploadForm.zipFilename}</span>
+              <Input placeholder={t.uploadForm.zipPlaceholder} {...register("archiveName")} />
             </label>
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/60 bg-muted/60 px-3.5 py-2.5 text-[11px] text-muted-foreground">
               <Archive className="size-3.5 shrink-0 text-brand" />
               <span className="min-w-0 flex-1 truncate">
                 {sevenZip === null
-                  ? "Checking 7-Zip..."
+                  ? t.uploadForm.checkingSevenZip
                   : sevenZip.available
-                    ? sevenZip.version ?? sevenZip.path ?? "7-Zip ready"
-                    : "7-Zip is not configured"}
+                    ? sevenZip.version ?? sevenZip.path ?? t.uploadForm.sevenZipReady
+                    : t.uploadForm.sevenZipNotConfigured}
               </span>
               {sevenZip !== null && !sevenZip.available ? (
                 <Button type="button" variant="outline" size="sm" className="h-7" onClick={() => setSevenZipDialogOpen(true)}>
-                  <Wrench className="size-3" /> Set up
+                  <Wrench className="size-3" /> {t.uploadForm.setUp}
                 </Button>
               ) : null}
             </div>
@@ -141,23 +153,23 @@ export function NewCompressUploadForm({ onClose }: { onClose: () => void }) {
           <PanelArrow icon={<ArrowRight className="size-6" />} />
 
           <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
-            <PanelTitle step="2" icon={<Cloud className="size-4" />} title="Google Drive" hint="Choose where the ZIP will be uploaded." />
-            <div className="space-y-2 text-xs font-semibold">
-              <label htmlFor="upload-drive-destination">Google Drive destination</label>
+            <PanelTitle step="2" icon={<Cloud className="size-4" />} title={t.common.googleDrive} hint={t.uploadForm.driveHint} />
+            <div className="flex flex-col gap-2 text-xs font-semibold">
+              <label className="block" htmlFor="upload-drive-destination">{t.uploadForm.driveDestination}</label>
               <div className="flex gap-2">
                 <Input id="upload-drive-destination" readOnly value={driveFolderName} className="min-w-0 flex-1" />
                 <Button type="button" variant="outline" onClick={() => setShowDrivePicker(true)}>
-                  <FolderOpen className="size-4" /> Browse Drive
+                  <FolderOpen className="size-4" /> {t.common.browseDrive}
                 </Button>
               </div>
               <input type="hidden" {...register("driveFolderId")} />
             </div>
             <label className="flex h-10 items-center gap-2 rounded-xl border border-border bg-field px-3.5 text-xs font-medium">
               <input type="checkbox" className="size-4 accent-brand" {...register("makePublic")} />
-              Anyone with link can view
+              {t.uploadForm.makePublic}
             </label>
             <p className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/60 px-3.5 py-2.5 text-[11px] text-muted-foreground">
-              <ShieldCheck className="size-3.5 shrink-0 text-brand" /> Temporary ZIP is deleted after a successful upload.
+              <ShieldCheck className="size-3.5 shrink-0 text-brand" /> {t.uploadForm.tempZipNotice}
             </p>
           </section>
         </PanelFlow>
@@ -165,10 +177,10 @@ export function NewCompressUploadForm({ onClose }: { onClose: () => void }) {
         {error ? <p role="alert" className="rounded-xl border border-foreground/20 bg-foreground/[0.06] px-3.5 py-2.5 text-xs text-foreground">{error}</p> : null}
 
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="ghost" onClick={onClose}>{t.common.cancel}</Button>
           <Button type="submit" disabled={isSubmitting || !isValid || !sevenZip?.available}>
             {isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : <Archive className="size-4" />}
-            {isSubmitting ? "Starting..." : "Compress & upload"}
+            {isSubmitting ? t.uploadForm.starting : t.uploadForm.submit}
           </Button>
         </div>
       </form>

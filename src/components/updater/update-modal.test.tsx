@@ -3,10 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { UpdateModal } from "@/components/updater/update-modal";
+import { useAppStore } from "@/store/app-store";
 import { useUpdaterStore } from "@/store/updater-store";
 
 describe("UpdateModal", () => {
   beforeEach(() => {
+    useAppStore.setState({ language: "vi" });
     useUpdaterStore.setState({
       status: "idle",
       currentAppVersion: "0.1.0",

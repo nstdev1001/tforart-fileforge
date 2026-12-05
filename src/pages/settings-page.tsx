@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Bell, Check, ExternalLink, FolderCog, Gauge, Globe, PanelTopClose, Palette, Power, Save, Send, SlidersHorizontal } from "lucide-react";
+import { Bell, Check, ExternalLink, FolderCog, Gauge, Globe, Languages, PanelTopClose, Palette, Power, Save, Send, SlidersHorizontal } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -11,18 +11,19 @@ import { UpdaterSettings } from "@/components/settings/updater-settings";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { useI18n } from "@/lib/i18n";
 import {
-  getDesktopPreferences,
   getBandwidthPreferences,
+  getDesktopPreferences,
   getWorkerPoolConfig,
   openUrl,
   sendTestNotification,
-  setDesktopPreferences,
   setBandwidthPreferences,
+  setDesktopPreferences,
   setWorkerPoolConfig,
 } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
-import { type Theme, useAppStore } from "@/store/app-store";
+import { type Language, type Theme, useAppStore } from "@/store/app-store";
 
 const settingsSchema = z.object({
   concurrentUploads: z.number().int().min(1).max(10),
@@ -35,15 +36,16 @@ const settingsSchema = z.object({
 
 type SettingsForm = z.infer<typeof settingsSchema>;
 
-const themes: Array<{ value: Theme; label: string }> = [
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-  { value: "system", label: "System" },
+const languages: Array<{ value: Language; label: string; nativeHint: string }> = [
+  { value: "vi", label: "Tiếng Việt", nativeHint: "Vietnamese" },
+  { value: "en", label: "English", nativeHint: "Tiếng Anh" },
 ];
 
 export function SettingsPage() {
+  const { language, t } = useI18n();
   const theme = useAppStore((state) => state.theme);
   const setTheme = useAppStore((state) => state.setTheme);
+  const setLanguage = useAppStore((state) => state.setLanguage);
   const [saved, setSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [defaultBandwidth, setDefaultBandwidth] = useState({ upload: 10, download: 25 });
@@ -58,6 +60,12 @@ export function SettingsPage() {
       maximumBandwidth: true,
     },
   });
+
+  const themes: Array<{ value: Theme; label: string }> = [
+    { value: "light", label: t.settingsPage.themeLight },
+    { value: "dark", label: t.settingsPage.themeDark },
+    { value: "system", label: t.settingsPage.themeSystem },
+  ];
 
   useEffect(() => {
     getWorkerPoolConfig()
@@ -113,8 +121,38 @@ export function SettingsPage() {
 
       <Card>
         <CardHeader className="flex-row items-start gap-3 border-b border-border/70">
+          <Languages className="mt-0.5 size-5 text-brand" />
+          <div>
+            <CardTitle>{t.settingsPage.languageTitle}</CardTitle>
+            <CardDescription>{t.settingsPage.languageDescription}</CardDescription>
+          </div>
+        </CardHeader>
+        <CardContent className="grid grid-cols-2 gap-3 pt-5">
+          {languages.map((item) => (
+            <button
+              type="button"
+              key={item.value}
+              onClick={() => setLanguage(item.value)}
+              className={cn(
+                "relative rounded-xl border p-4 text-left transition-colors hover:bg-accent/70",
+                language === item.value && "border-brand/50 bg-brand/10 text-foreground",
+              )}
+            >
+              <span className="block text-sm font-medium">{item.label}</span>
+              <span className="mt-0.5 block text-[11px] text-muted-foreground">{item.nativeHint}</span>
+              {language === item.value ? <Check className="absolute right-3 top-3 size-4 text-brand" /> : null}
+            </button>
+          ))}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="flex-row items-start gap-3 border-b border-border/70">
           <Palette className="mt-0.5 size-5 text-brand" />
-          <div><CardTitle>Appearance</CardTitle><CardDescription>Choose how Tforart FileForge looks on this device.</CardDescription></div>
+          <div>
+            <CardTitle>{t.settingsPage.appearanceTitle}</CardTitle>
+            <CardDescription>{t.settingsPage.appearanceDescription}</CardDescription>
+          </div>
         </CardHeader>
         <CardContent className="grid grid-cols-3 gap-3 pt-5">
           {themes.map((item) => (
@@ -129,33 +167,36 @@ export function SettingsPage() {
       <Card>
         <CardHeader className="flex-row items-start gap-3 border-b border-border/70">
           <SlidersHorizontal className="mt-0.5 size-5 text-brand" />
-          <div><CardTitle>Task engine</CardTitle><CardDescription>The worker limit is applied immediately and persisted in SQLite.</CardDescription></div>
+          <div>
+            <CardTitle>{t.settingsPage.taskEngineTitle}</CardTitle>
+            <CardDescription>{t.settingsPage.taskEngineDescription}</CardDescription>
+          </div>
         </CardHeader>
         <CardContent className="grid gap-5 pt-5 sm:grid-cols-2">
-          <label className="space-y-2 text-xs font-semibold">
-            <span className="block">Concurrent uploads</span>
+          <label className="flex flex-col gap-2 text-xs font-semibold">
+            <span className="block">{t.settingsPage.concurrentUploads}</span>
             <Input type="number" min={1} max={10} {...register("concurrentUploads", { valueAsNumber: true })} />
-            {errors.concurrentUploads ? <span className="block font-normal text-foreground/80">Choose a value from 1 to 10.</span> : null}
+            {errors.concurrentUploads ? <span className="block font-normal text-foreground/80">{t.settingsPage.concurrentUploadsError}</span> : null}
           </label>
-          <label className="space-y-2 text-xs font-semibold">
-            <span className="flex items-center gap-1.5"><FolderCog className="size-3.5" /> Temporary directory</span>
-            <Input placeholder="Use system default" {...register("temporaryDirectory")} />
+          <label className="flex flex-col gap-2 text-xs font-semibold">
+            <span className="flex items-center gap-1.5"><FolderCog className="size-3.5" /> {t.settingsPage.temporaryDirectory}</span>
+            <Input placeholder={t.settingsPage.temporaryDirectoryPlaceholder} {...register("temporaryDirectory")} />
           </label>
           <div className="flex items-center gap-4 rounded-xl border border-border/70 p-4 sm:col-span-2">
             <Gauge className="size-5 shrink-0 text-brand" />
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold">Maximum bandwidth</p>
+              <p className="text-xs font-semibold">{t.settingsPage.maximumBandwidth}</p>
               <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
                 {maximumBandwidth
-                  ? "No Tforart FileForge speed limit. Uploads and downloads can use all available bandwidth."
-                  : `Limited mode shares ${defaultBandwidth.upload} Mbps upload and ${defaultBandwidth.download} Mbps download across active tasks.`}
+                  ? t.settingsPage.maximumBandwidthOn
+                  : t.settingsPage.maximumBandwidthOff(defaultBandwidth.upload, defaultBandwidth.download)}
               </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={maximumBandwidth}
-              aria-label="Use maximum bandwidth"
+              aria-label={t.settingsPage.maximumBandwidthAria}
               onClick={() => setValue("maximumBandwidth", !maximumBandwidth, { shouldDirty: true })}
               className={cn(
                 "relative h-6 w-11 shrink-0 rounded-full border transition-colors",
@@ -176,24 +217,27 @@ export function SettingsPage() {
       <Card>
         <CardHeader className="flex-row items-start gap-3 border-b border-border/70">
           <Power className="mt-0.5 size-5 text-brand" />
-          <div><CardTitle>Desktop experience</CardTitle><CardDescription>Control startup, background behavior, and Windows notifications.</CardDescription></div>
+          <div>
+            <CardTitle>{t.settingsPage.desktopTitle}</CardTitle>
+            <CardDescription>{t.settingsPage.desktopDescription}</CardDescription>
+          </div>
         </CardHeader>
         <CardContent className="space-y-3 pt-5">
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border/70 p-4 transition-colors hover:bg-accent/60">
             <input type="checkbox" className="size-4 accent-brand" {...register("autoStart")} />
             <Power className="size-4 text-brand" />
-            <span className="flex-1"><span className="block text-xs font-semibold">Start with Windows</span><span className="mt-0.5 block text-[11px] text-muted-foreground">Launch Tforart FileForge hidden in the system tray after sign-in.</span></span>
+            <span className="flex-1"><span className="block text-xs font-semibold">{t.settingsPage.autoStart}</span><span className="mt-0.5 block text-[11px] text-muted-foreground">{t.settingsPage.autoStartHint}</span></span>
           </label>
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border/70 p-4 transition-colors hover:bg-accent/60">
             <input type="checkbox" className="size-4 accent-brand" {...register("closeToTray")} />
             <PanelTopClose className="size-4 text-brand" />
-            <span className="flex-1"><span className="block text-xs font-semibold">Keep running after window closes</span><span className="mt-0.5 block text-[11px] text-muted-foreground">The close button hides Tforart FileForge; use Quit from the tray to stop background tasks.</span></span>
+            <span className="flex-1"><span className="block text-xs font-semibold">{t.settingsPage.closeToTray}</span><span className="mt-0.5 block text-[11px] text-muted-foreground">{t.settingsPage.closeToTrayHint}</span></span>
           </label>
           <label className="flex cursor-pointer items-center gap-3 rounded-xl border border-border/70 p-4 transition-colors hover:bg-accent/60">
             <input type="checkbox" className="size-4 accent-brand" {...register("notificationsEnabled")} />
             <Bell className="size-4 text-brand" />
-            <span className="flex-1"><span className="block text-xs font-semibold">Native task notifications</span><span className="mt-0.5 block text-[11px] text-muted-foreground">Notify when a task or watcher completes or fails.</span></span>
-            <Button type="button" variant="outline" size="sm" onClick={(event) => { event.preventDefault(); event.stopPropagation(); sendTestNotification().catch((error) => setSaveError(String(error))); }}><Send className="size-3" /> Test</Button>
+            <span className="flex-1"><span className="block text-xs font-semibold">{t.settingsPage.notifications}</span><span className="mt-0.5 block text-[11px] text-muted-foreground">{t.settingsPage.notificationsHint}</span></span>
+            <Button type="button" variant="outline" size="sm" onClick={(event) => { event.preventDefault(); event.stopPropagation(); sendTestNotification().catch((error) => setSaveError(String(error))); }}><Send className="size-3" /> {t.settingsPage.test}</Button>
           </label>
         </CardContent>
       </Card>
@@ -214,13 +258,16 @@ export function SettingsPage() {
           className="inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-brand"
         >
           <Globe className="size-3.5" />
-          <span>Website: <strong className="font-semibold text-foreground">https://fileforge.tforart.vn/</strong></span>
+          <span>{t.settingsPage.website} <strong className="font-semibold text-foreground">https://fileforge.tforart.vn/</strong></span>
           <ExternalLink className="size-3 opacity-70" />
         </a>
 
         <div className="flex items-center gap-2 self-end sm:self-auto">
           {saveError ? <p className="mr-auto self-center text-xs text-foreground/85">{saveError}</p> : null}
-          <Button type="submit" disabled={isSubmitting}>{saved ? <Check className="size-4" /> : <Save className="size-4" />}{isSubmitting ? "Saving..." : saved ? "Saved" : "Save changes"}</Button>
+          <Button type="submit" disabled={isSubmitting}>
+            {saved ? <Check className="size-4" /> : <Save className="size-4" />}
+            {isSubmitting ? t.settingsPage.saving : saved ? t.settingsPage.saved : t.settingsPage.saveChanges}
+          </Button>
         </div>
       </div>
     </form>

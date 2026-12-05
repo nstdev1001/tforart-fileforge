@@ -1,27 +1,19 @@
 import { Moon, Sparkles, Sun } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { type AppView, useAppStore } from "@/store/app-store";
+import { useI18n } from "@/lib/i18n";
+import { useAppStore } from "@/store/app-store";
 import { useUpdaterStore } from "@/store/updater-store";
 
-const viewTitles: Record<AppView, { title: string; subtitle: string }> = {
-  dashboard: { title: "Dashboard", subtitle: "Quick start" },
-  upload: { title: "Compress & upload", subtitle: "Archive a folder and send it to Google Drive." },
-  download: { title: "Download & extract", subtitle: "Fetch an archive from Drive and extract it." },
-  tasks: { title: "Tasks", subtitle: "Track every compression, transfer, and extraction." },
-  watchers: { title: "Track folder", subtitle: "Automate uploads from folders you choose." },
-  history: { title: "History", subtitle: "Review completed work and task logs." },
-  settings: { title: "Settings", subtitle: "Configure Tforart FileForge for your workflow." },
-};
-
 export function Topbar() {
+  const { t } = useI18n();
   const activeView = useAppStore((state) => state.activeView);
   const theme = useAppStore((state) => state.theme);
   const setTheme = useAppStore((state) => state.setTheme);
   const status = useUpdaterStore((state) => state.status);
   const updateInfo = useUpdaterStore((state) => state.updateInfo);
   const setModalOpen = useUpdaterStore((state) => state.setModalOpen);
-  const current = viewTitles[activeView];
+  const current = t.views[activeView];
 
   const hasUpdate = (status === "available" || status === "downloaded") && Boolean(updateInfo);
 
@@ -45,14 +37,14 @@ export function Topbar() {
             className="h-9 gap-1.5 rounded-xl border-brand/30 bg-brand/12 text-xs font-medium text-brand hover:bg-brand/20 hover:text-brand"
           >
             <Sparkles className="size-3.5" />
-            <span className="hidden sm:inline">Bản mới</span> {updateInfo?.version}
+            <span className="hidden sm:inline">{t.topbar.newVersion}</span> {updateInfo?.version}
           </Button>
         )}
         <Button
           variant="outline"
           size="icon"
           className="size-9 rounded-xl"
-          aria-label={isDark ? "Use light theme" : "Use dark theme"}
+          aria-label={isDark ? t.topbar.useLightTheme : t.topbar.useDarkTheme}
           onClick={() => setTheme(isDark ? "light" : "dark")}
         >
           {isDark ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
@@ -61,4 +53,3 @@ export function Topbar() {
     </header>
   );
 }
-

@@ -2,22 +2,24 @@ import { ArrowRight, Download, Telescope, UploadCloud } from "lucide-react";
 
 import { TaskCard } from "@/components/tasks/task-card";
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n";
 import { useAppStore } from "@/store/app-store";
 
 const actions = [
-  { id: "upload", label: "Compress & upload", icon: UploadCloud },
-  { id: "download", label: "Download & extract", icon: Download },
-  { id: "watchers", label: "Track folder", icon: Telescope },
+  { id: "upload", icon: UploadCloud },
+  { id: "download", icon: Download },
+  { id: "watchers", icon: Telescope },
 ] as const;
 
 export function DashboardPage() {
+  const { t } = useI18n();
   const tasks = useAppStore((state) => state.tasks);
   const setActiveView = useAppStore((state) => state.setActiveView);
 
   return (
     <div className="space-y-8">
-      <section aria-label="Quick start" className="grid gap-4 md:grid-cols-3">
-        {actions.map(({ id, label, icon: Icon }) => (
+      <section aria-label={t.dashboard.quickStartAria} className="grid gap-4 md:grid-cols-3">
+        {actions.map(({ id, icon: Icon }) => (
           <button
             key={id}
             onClick={() => setActiveView(id)}
@@ -27,7 +29,7 @@ export function DashboardPage() {
               <Icon className="size-5" strokeWidth={1.75} />
             </span>
             <span className="flex items-center justify-between text-sm font-semibold text-foreground">
-              {label}
+              {t.nav[id]}
               <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-1 group-hover:text-foreground" />
             </span>
           </button>
@@ -37,9 +39,9 @@ export function DashboardPage() {
       {tasks.length ? (
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Recent tasks</h2>
+            <h2 className="text-sm font-semibold">{t.dashboard.recentTasks}</h2>
             <Button variant="ghost" size="sm" onClick={() => setActiveView("tasks")}>
-              View all <ArrowRight className="size-3.5" />
+              {t.dashboard.viewAll} <ArrowRight className="size-3.5" />
             </Button>
           </div>
           <div className="grid min-w-0 gap-3 xl:grid-cols-2">

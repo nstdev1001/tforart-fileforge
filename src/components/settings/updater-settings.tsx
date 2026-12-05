@@ -10,9 +10,11 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useI18n } from "@/lib/i18n";
 import { useUpdaterStore } from "@/store/updater-store";
 
 export function UpdaterSettings() {
+  const { t } = useI18n();
   const status = useUpdaterStore((state) => state.status);
   const currentAppVersion = useUpdaterStore((state) => state.currentAppVersion);
   const updateInfo = useUpdaterStore((state) => state.updateInfo);
@@ -32,9 +34,9 @@ export function UpdaterSettings() {
       <CardHeader className="flex-row items-start gap-3 border-b border-border/70">
         <Sparkles className="mt-0.5 size-5 text-brand" />
         <div className="flex-1">
-          <CardTitle>Cập nhật ứng dụng</CardTitle>
+          <CardTitle>{t.updater.settingsTitle}</CardTitle>
           <CardDescription>
-            Kiểm tra và nâng cấp trực tiếp Tforart FileForge lên phiên bản mới nhất.
+            {t.updater.settingsDescription}
           </CardDescription>
         </div>
       </CardHeader>
@@ -44,24 +46,24 @@ export function UpdaterSettings() {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-foreground">
-                Phiên bản hiện tại:
+                {t.updater.currentVersion}
               </span>
               <span className="font-mono text-xs font-bold text-brand">
                 {currentVersionStr}
               </span>
-              {hasUpdate ? (
+              {hasUpdate && updateInfo ? (
                 <Badge
                   variant="default"
                   className="text-[10px]"
                 >
-                  Có bản mới: {updateInfo?.version}
+                  {t.updater.newVersionBadge(updateInfo.version)}
                 </Badge>
               ) : status === "up-to-date" ? (
                 <Badge
                   variant="success"
                   className="text-[10px]"
                 >
-                  Mới nhất
+                  {t.updater.upToDateBadge}
                 </Badge>
               ) : null}
             </div>
@@ -70,33 +72,35 @@ export function UpdaterSettings() {
               {isChecking ? (
                 <span className="flex items-center gap-1.5 text-brand">
                   <Loader2 className="size-3 animate-spin" />
-                  Đang kiểm tra bản cập nhật trên máy chủ...
+                  {t.updater.checking}
                 </span>
-              ) : hasUpdate ? (
+              ) : hasUpdate && updateInfo ? (
                 <span className="font-medium text-brand">
-                  Phiên bản {updateInfo?.version} đã sẵn sàng để cài đặt.
+                  {t.updater.readyToInstall(updateInfo.version)}
                 </span>
               ) : status === "up-to-date" ? (
                 <span className="flex items-center gap-1 text-brand">
                   <CheckCircle2 className="size-3" />
-                  Bạn đang sử dụng phiên bản mới nhất của ứng dụng.
+                  {t.updater.upToDateMessage}
                 </span>
               ) : status === "error" ? (
                 <span className="flex items-center gap-1 font-medium text-foreground">
                   <AlertCircle className="size-3" />
-                  {errorMessage || "Không thể kiểm tra cập nhật. Vui lòng thử lại sau."}
+                  {errorMessage || t.updater.errorFallback}
                 </span>
               ) : (
                 <span>
-                  Tự động kiểm tra phiên bản mới định kỳ và thông báo an toàn.
+                  {t.updater.idleHint}
                 </span>
               )}
             </div>
 
             {lastCheckedAt && (
               <p className="text-[10px] text-muted-foreground/70">
-                Kiểm tra gần nhất: {lastCheckedAt.toLocaleTimeString("vi-VN")}{" "}
-                {lastCheckedAt.toLocaleDateString("vi-VN")}
+                {t.updater.lastChecked(
+                  lastCheckedAt.toLocaleTimeString(t.locale),
+                  lastCheckedAt.toLocaleDateString(t.locale),
+                )}
               </p>
             )}
           </div>
@@ -110,7 +114,7 @@ export function UpdaterSettings() {
                 className="gap-1.5 shadow-sm"
               >
                 <Download className="size-3.5" />
-                Xem bản cập nhật
+                {t.updater.viewUpdate}
               </Button>
             )}
 
@@ -125,19 +129,19 @@ export function UpdaterSettings() {
               <RefreshCw
                 className={`size-3.5 ${isChecking ? "animate-spin text-brand" : ""}`}
               />
-              {isChecking ? "Đang kiểm tra..." : "Kiểm tra cập nhật"}
+              {isChecking ? t.updater.checkingButton : t.updater.checkForUpdates}
             </Button>
           </div>
         </div>
 
         <div className="rounded-xl border border-border/50 bg-muted/30 p-3.5 text-[11px] leading-relaxed text-muted-foreground">
-          <p className="font-semibold text-foreground/80 mb-0.5">
-            Quy tắc an toàn khi cập nhật:
+          <p className="mb-0.5 font-semibold text-foreground/80">
+            {t.updater.safetyTitle}
           </p>
-          <ul className="list-disc pl-4 space-y-0.5 text-muted-foreground">
-            <li>FileForge không bao giờ tự động khởi động lại khi có tác vụ nén, giải nén hay truyền tải file đang chạy.</li>
-            <li>Bạn luôn được xem danh sách thay đổi (Changelog) và chủ động bấm nút cho phép cập nhật.</li>
-            <li>Gói cập nhật được ký số xác thực an toàn trước khi thay thế bản cũ.</li>
+          <ul className="list-disc space-y-0.5 pl-4 text-muted-foreground">
+            {t.updater.safetyRules.map((rule) => (
+              <li key={rule}>{rule}</li>
+            ))}
           </ul>
         </div>
       </CardContent>

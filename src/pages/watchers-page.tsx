@@ -16,16 +16,17 @@ import {
   Telescope,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
-import { PanelArrow, PanelFlow, PanelTitle } from "@/components/tasks/form-panel";
 import { DriveFolderPicker, type DriveFolderSelection } from "@/components/google/drive-folder-picker";
+import { PanelArrow, PanelFlow, PanelTitle } from "@/components/tasks/form-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatRelativeTimeLocalized, useI18n } from "@/lib/i18n";
 import { mergeRecordsByUpdatedAt } from "@/lib/record-utils";
 import {
   createWatcher,
@@ -35,38 +36,28 @@ import {
   restartWatcher,
   stopWatcher,
 } from "@/lib/tauri";
-import { formatRelativeTime } from "@/lib/utils";
 import { useAppStore } from "@/store/app-store";
 import type { FolderWatcher, WatcherStatus } from "@/types/task";
 
 const EXTENSION_GROUPS = [
   {
-    label: "Images",
+    key: "imagesGroup" as const,
     extensions: ["jpg", "jpeg", "png"],
   },
   {
-    label: "Videos",
+    key: "videosGroup" as const,
     extensions: ["mp4", "mov"],
   },
 ] as const;
 const ALL_EXTENSIONS = EXTENSION_GROUPS.flatMap((group) => [...group.extensions]);
 
-const formSchema = z.object({
-  name: z.string().max(100),
-  localPath: z.string().min(1, "Choose a local folder."),
-  driveFolderId: z.string().min(1, "Choose a Google Drive destination.").max(256),
-  settlingDelaySeconds: z.number().int().min(1).max(10),
-  extensions: z.array(z.string()).min(1, "Choose at least one extension."),
-});
-
-type WatcherForm = z.infer<typeof formSchema>;
-
-const statusLabel: Record<WatcherStatus, string> = {
-  watching: "Watching",
-  draining: "Finishing queue",
-  stopped: "Stopped",
-  failed: "Failed",
-};
+interface WatcherForm {
+  name: string;
+  localPath: string;
+  driveFolderId: string;
+  settlingDelaySeconds: number;
+  extensions: string[];
+}
 
 const statusVariant: Record<WatcherStatus, "info" | "warning" | "neutral" | "danger"> = {
   watching: "info",
@@ -76,6 +67,7 @@ const statusVariant: Record<WatcherStatus, "info" | "warning" | "neutral" | "dan
 };
 
 export function WatchersPage() {
+  const { language, t } = useI18n();
   const removeTask = useAppStore((state) => state.removeTask);
   const [watchers, setWatchers] = useState<FolderWatcher[]>([]);
   const [showDrivePicker, setShowDrivePicker] = useState(false);
@@ -84,6 +76,19 @@ export function WatchersPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showExtensionPicker, setShowExtensionPicker] = useState(false);
   const extensionPickerRef = useRef<HTMLDivElement>(null);
+
+  const formSchema = useMemo(
+    () =>
+      z.object({
+        name: z.string().max(100),
+        localPath: z.string().min(1, t.watchersPage.localRequired),
+        driveFolderId: z.string().min(1, t.watchersPage.driveRequired).max(256),
+        settlingDelaySeconds: z.number().int().min(1).max(10),
+        extensions: z.array(z.string()).min(1, t.watchersPage.extensionsRequired),
+      }),
+    [t],
+  );
+
   const {
     register,
     handleSubmit,
@@ -153,7 +158,7 @@ export function WatchersPage() {
       } catch (error) {
         if (!disposed && isTauri()) {
           const message = error instanceof Error ? error.message : String(error);
-          setNativeError(`Could not load folder watchers: ${message}`);
+          setNativeError(t.watchersPage.loadError(message));
         }
       }
     }
@@ -163,7 +168,7 @@ export function WatchersPage() {
       disposed = true;
       unlisten?.();
     };
-  }, []);
+  }, [t]);
 
   async function chooseFolder() {
     setNativeError(null);
@@ -187,7 +192,7 @@ export function WatchersPage() {
       });
       setWatchers((current) => mergeRecordsByUpdatedAt(current, [record]));
       reset();
-      setDriveFolderName("My Drive");
+      setDriveFolderName(t.common.myDrive);
       setShowExtensionPicker(false);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -199,7 +204,7 @@ export function WatchersPage() {
         const refreshMessage = refreshError instanceof Error
           ? refreshError.message
           : String(refreshError);
-        setNativeError(`${message} Could not refresh folder watchers: ${refreshMessage}`);
+        setNativeError(t.watchersPage.refreshError(message, refreshMessage));
       }
     }
   }
@@ -260,42 +265,42 @@ export function WatchersPage() {
       <form className="shrink-0 space-y-4" onSubmit={handleSubmit(submit)}>
         <PanelFlow>
           <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
-            <PanelTitle step="1" icon={<HardDrive className="size-4" />} title="Local" hint="Choose the folder to watch and which files to pick up." />
-            <label className="block space-y-2 text-xs font-semibold">
-              Name
-              <Input placeholder="Render output" {...register("name")} />
+            <PanelTitle step="1" icon={<HardDrive className="size-4" />} title={t.common.local} hint={t.watchersPage.localHint} />
+            <label className="flex flex-col gap-2 text-xs font-semibold">
+              <span>{t.watchersPage.nameLabel}</span>
+              <Input placeholder={t.watchersPage.namePlaceholder} {...register("name")} />
             </label>
-            <label className="block space-y-2 text-xs font-semibold">
-              Local folder
+            <label className="flex flex-col gap-2 text-xs font-semibold">
+              <span>{t.watchersPage.localFolderLabel}</span>
               <div className="flex gap-2">
-                <Input readOnly value={selectedPath} placeholder="Choose a folder to watch" className="min-w-0 flex-1" />
-                <Button type="button" variant="outline" onClick={chooseFolder}><FolderOpen className="size-4" /> Browse</Button>
+                <Input readOnly value={selectedPath} placeholder={t.watchersPage.localFolderPlaceholder} className="min-w-0 flex-1" />
+                <Button type="button" variant="outline" onClick={chooseFolder}><FolderOpen className="size-4" /> {t.common.browse}</Button>
               </div>
               <input type="hidden" {...register("localPath")} />
               {errors.localPath ? <span className="block font-normal text-foreground/80">{errors.localPath.message}</span> : null}
             </label>
             <div className="grid gap-4 sm:grid-cols-[1fr_1.4fr]">
-              <label className="space-y-2 text-xs font-semibold">
-                Stability delay (seconds)
+              <label className="flex flex-col gap-2 text-xs font-semibold">
+                <span>{t.watchersPage.stabilityDelayLabel}</span>
                 <Input type="number" min={1} max={10} {...register("settlingDelaySeconds", { valueAsNumber: true })} />
-                {errors.settlingDelaySeconds ? <span className="block font-normal text-foreground/80">Choose a value from 1 to 10.</span> : null}
+                {errors.settlingDelaySeconds ? <span className="block font-normal text-foreground/80">{t.watchersPage.stabilityDelayError}</span> : null}
               </label>
-              <div className="space-y-2 text-xs font-semibold" ref={extensionPickerRef}>
-                <label htmlFor="included-extensions">Included extensions</label>
+              <div className="flex flex-col gap-2 text-xs font-semibold" ref={extensionPickerRef}>
+                <label className="block" htmlFor="included-extensions">{t.watchersPage.includedExtensionsLabel}</label>
                 <div className="relative">
                   <Input
                     id="included-extensions"
                     className="pr-11"
                     readOnly
                     value={selectedExtensions.map((extension) => `.${extension}`).join(", ")}
-                    placeholder="No file types selected"
+                    placeholder={t.watchersPage.noExtensionsPlaceholder}
                   />
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon"
                     className="absolute right-0 top-0"
-                    aria-label="Edit included extensions"
+                    aria-label={t.watchersPage.editExtensionsAria}
                     aria-expanded={showExtensionPicker}
                     aria-controls="included-extensions-picker"
                     aria-haspopup="dialog"
@@ -308,7 +313,7 @@ export function WatchersPage() {
                       id="included-extensions-picker"
                       className="absolute right-0 top-12 z-20 w-full min-w-72 rounded-xl border border-border bg-card p-3 text-card-foreground shadow-xl"
                       role="dialog"
-                      aria-label="Choose included extensions"
+                      aria-label={t.watchersPage.chooseExtensionsAria}
                     >
                       <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-2 hover:bg-accent">
                         <input
@@ -323,13 +328,13 @@ export function WatchersPage() {
                           checked={selectedExtensions.length === ALL_EXTENSIONS.length}
                           onChange={toggleAllExtensions}
                         />
-                        <span className="text-xs font-semibold">Select all</span>
+                        <span className="text-xs font-semibold">{t.watchersPage.selectAll}</span>
                       </label>
                       <div className="my-2 border-t border-border/70" />
                       <div className="grid grid-cols-2 gap-x-4">
                         {EXTENSION_GROUPS.map((group) => (
-                          <div key={group.label}>
-                            <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{group.label}</p>
+                          <div key={group.key}>
+                            <p className="px-2 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{t.watchersPage[group.key]}</p>
                             {group.extensions.map((extension) => (
                               <label key={extension} className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 font-normal hover:bg-accent">
                                 <input
@@ -345,7 +350,7 @@ export function WatchersPage() {
                         ))}
                       </div>
                       <div className="mt-3 flex justify-end border-t border-border/70 pt-3">
-                        <Button type="button" size="sm" onClick={() => setShowExtensionPicker(false)}>Done</Button>
+                        <Button type="button" size="sm" onClick={() => setShowExtensionPicker(false)}>{t.common.done}</Button>
                       </div>
                     </div>
                   ) : null}
@@ -358,79 +363,82 @@ export function WatchersPage() {
           <PanelArrow icon={<ArrowRight className="size-6" />} />
 
           <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
-            <PanelTitle step="2" icon={<Cloud className="size-4" />} title="Google Drive" hint="Choose where detected files will be uploaded." />
-            <div className="space-y-2 text-xs font-semibold">
-              <label htmlFor="watcher-drive-destination">Google Drive destination</label>
+            <PanelTitle step="2" icon={<Cloud className="size-4" />} title={t.common.googleDrive} hint={t.watchersPage.driveHint} />
+            <div className="flex flex-col gap-2 text-xs font-semibold">
+              <label className="block" htmlFor="watcher-drive-destination">{t.watchersPage.driveDestinationLabel}</label>
               <div className="flex gap-2">
                 <Input id="watcher-drive-destination" readOnly value={driveFolderName} className="min-w-0 flex-1" />
                 <Button type="button" variant="outline" onClick={() => setShowDrivePicker(true)}>
-                  <FolderOpen className="size-4" /> Browse Drive
+                  <FolderOpen className="size-4" /> {t.common.browseDrive}
                 </Button>
               </div>
               <input type="hidden" {...register("driveFolderId")} />
               {errors.driveFolderId ? <span className="block font-normal text-foreground/80">{errors.driveFolderId.message}</span> : null}
             </div>
             <p className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/60 px-3.5 py-2.5 text-[11px] text-muted-foreground">
-              <Telescope className="size-3.5 shrink-0 text-brand" /> Stable matching files enter the shared upload queue automatically. Monitoring stops after 30 seconds without a new matching file, then waits for queued uploads.
+              <Telescope className="size-3.5 shrink-0 text-brand" /> {t.watchersPage.autoStopNotice}
             </p>
           </section>
         </PanelFlow>
 
         <div className="flex justify-end">
-          <Button type="submit" disabled={isSubmitting || !isValid}>{isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : <Eye className="size-4" />}{isSubmitting ? "Starting..." : "Start watching"}</Button>
+          <Button type="submit" disabled={isSubmitting || !isValid}>
+            {isSubmitting ? <LoaderCircle className="size-4 animate-spin" /> : <Eye className="size-4" />}
+            {isSubmitting ? t.watchersPage.starting : t.watchersPage.startWatching}
+          </Button>
         </div>
       </form>
 
-      <section aria-label="Folder watchers" className="flex min-h-0 flex-1 flex-col gap-3">
+      <section aria-label={t.watchersPage.sectionAria} className="flex min-h-0 flex-1 flex-col gap-3">
         <div className="flex shrink-0 items-center justify-between border-b border-border pb-2">
-          <h2 className="text-sm font-semibold">Tracked folders</h2>
+          <h2 className="text-sm font-semibold">{t.watchersPage.trackedFolders}</h2>
           <span className="text-xs text-muted-foreground">{watchers.length}</span>
         </div>
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
-      {nativeError ? <p className="rounded-xl border border-foreground/20 bg-foreground/[0.06] px-4 py-3 text-xs text-foreground">{nativeError}</p> : null}
+          {nativeError ? <p className="rounded-xl border border-foreground/20 bg-foreground/[0.06] px-4 py-3 text-xs text-foreground">{nativeError}</p> : null}
 
-      {watchers.length ? (
-        <div className="grid gap-4 xl:grid-cols-2">
-          {watchers.map((watcher) => (
-            <Card key={watcher.id} className="p-5">
-              <div className="flex items-start gap-3">
-                <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-brand/20 bg-brand/10 text-brand"><Telescope className="size-[18px]" /></div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h3 className="truncate text-sm font-semibold">{watcher.name}</h3>
-                      <p className="mt-1 truncate text-[11px] text-muted-foreground" title={watcher.localPath}>{watcher.localPath}</p>
+          {watchers.length ? (
+            <div className="grid gap-4 xl:grid-cols-2">
+              {watchers.map((watcher) => (
+                <Card key={watcher.id} className="p-5">
+                  <div className="flex items-start gap-3">
+                    <div className="grid size-10 shrink-0 place-items-center rounded-xl border border-brand/20 bg-brand/10 text-brand"><Telescope className="size-[18px]" /></div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <h3 className="truncate text-sm font-semibold">{watcher.name}</h3>
+                          <p className="mt-1 truncate text-[11px] text-muted-foreground" title={watcher.localPath}>{watcher.localPath}</p>
+                        </div>
+                        <Badge variant={statusVariant[watcher.status]}>{t.watcherStatus[watcher.status]}</Badge>
+                      </div>
+                      <div className="mt-4 grid grid-cols-2 gap-2 text-center">
+                        <div className="rounded-xl border border-border/60 bg-muted/60 p-2.5"><p className="text-lg font-semibold">{watcher.filesDetected}</p><p className="text-[10px] text-muted-foreground">{t.watchersPage.detected}</p></div>
+                        <div className="rounded-xl border border-brand/20 bg-brand/10 p-2.5"><p className="text-lg font-semibold text-brand">{watcher.filesUploaded ?? 0}</p><p className="text-[10px] text-muted-foreground">{t.watchersPage.uploaded}</p></div>
+                      </div>
+                      <div className="mt-3 space-y-1 text-[11px] text-muted-foreground">
+                        <p>{watcher.includeExtensions.map((value) => `.${value}`).join(", ")} · {t.watchersPage.stableFor(watcher.settlingDelayMs / 1_000)}</p>
+                        <p className="flex items-center gap-1"><Clock3 className="size-3" /> {t.watchersPage.lastActivity(watcher.lastActivityAt ? formatRelativeTimeLocalized(watcher.lastActivityAt, language) : "—")}</p>
+                        {watcher.errorMessage ? <p className="text-foreground/85">{watcher.errorMessage}</p> : null}
+                      </div>
+                      <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border/60 pt-3">
+                        {watcher.driveWebViewLink ? (
+                          <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(watcher.driveWebViewLink!)}><Copy className="size-3" /> {t.watchersPage.copyFolderLink}</Button>
+                        ) : null}
+                        <Button variant="outline" size="sm" disabled={busyId === watcher.id || watcher.status === "draining"} onClick={() => toggleWatcher(watcher)}>
+                          {watcher.enabled ? <Pause className="size-3" /> : <Play className="size-3" />}{watcher.enabled ? t.common.stop : t.watchersPage.startAgain}
+                        </Button>
+                        {!watcher.enabled ? <Button variant="ghost" size="sm" disabled={busyId === watcher.id} onClick={() => removeWatcher(watcher)}><Trash2 className="size-3" /> {t.common.delete}</Button> : null}
+                      </div>
                     </div>
-                    <Badge variant={statusVariant[watcher.status]}>{statusLabel[watcher.status]}</Badge>
                   </div>
-                  <div className="mt-4 grid grid-cols-2 gap-2 text-center">
-                    <div className="rounded-xl border border-border/60 bg-muted/60 p-2.5"><p className="text-lg font-semibold">{watcher.filesDetected}</p><p className="text-[10px] text-muted-foreground">Detected</p></div>
-                    <div className="rounded-xl border border-brand/20 bg-brand/10 p-2.5"><p className="text-lg font-semibold text-brand">{watcher.filesUploaded ?? 0}</p><p className="text-[10px] text-muted-foreground">Uploaded</p></div>
-                  </div>
-                  <div className="mt-3 space-y-1 text-[11px] text-muted-foreground">
-                    <p>{watcher.includeExtensions.map((value) => `.${value}`).join(", ")} · stable for {watcher.settlingDelayMs / 1_000}s</p>
-                    <p className="flex items-center gap-1"><Clock3 className="size-3" /> Last activity {watcher.lastActivityAt ? formatRelativeTime(watcher.lastActivityAt) : "—"}</p>
-                    {watcher.errorMessage ? <p className="text-foreground/85">{watcher.errorMessage}</p> : null}
-                  </div>
-                  <div className="mt-4 flex flex-wrap justify-end gap-2 border-t border-border/60 pt-3">
-                    {watcher.driveWebViewLink ? (
-                      <Button variant="outline" size="sm" onClick={() => navigator.clipboard.writeText(watcher.driveWebViewLink!)}><Copy className="size-3" /> Copy folder link</Button>
-                    ) : null}
-                    <Button variant="outline" size="sm" disabled={busyId === watcher.id || watcher.status === "draining"} onClick={() => toggleWatcher(watcher)}>
-                      {watcher.enabled ? <Pause className="size-3" /> : <Play className="size-3" />}{watcher.enabled ? "Stop" : "Start again"}
-                    </Button>
-                    {!watcher.enabled ? <Button variant="ghost" size="sm" disabled={busyId === watcher.id} onClick={() => removeWatcher(watcher)}><Trash2 className="size-3" /> Delete</Button> : null}
-                  </div>
-                </div>
-              </div>
-            </Card>
-          ))}
-        </div>
-      ) : (
-        <p className="rounded-2xl border border-dashed border-border bg-card/40 px-4 py-8 text-center text-xs text-muted-foreground">
-          No folder watchers yet. Set one up above to detect stable files and upload them automatically.
-        </p>
-      )}
+                </Card>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-border bg-card/40 px-4 py-8 text-center text-xs text-muted-foreground">
+              {t.watchersPage.empty}
+            </p>
+          )}
         </div>
       </section>
 

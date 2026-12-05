@@ -5,10 +5,12 @@ import { SevenZipSetupDialog } from "@/components/settings/seven-zip-setup-dialo
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useI18n } from "@/lib/i18n";
 import { toErrorMessage, unavailableSevenZipStatus } from "@/lib/seven-zip";
 import { getSevenZipStatus, type SevenZipStatus } from "@/lib/tauri";
 
 export function SevenZipSettings() {
+  const { t } = useI18n();
   const [status, setStatus] = useState<SevenZipStatus | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [checkIssue, setCheckIssue] = useState<string | null>(null);
@@ -49,14 +51,18 @@ export function SevenZipSettings() {
           <div className="flex items-start gap-3">
             <Archive className="mt-0.5 size-5 text-brand" />
             <div>
-              <CardTitle>7-Zip engine</CardTitle>
-              <CardDescription>Automatically detected or manually configured 7z.exe.</CardDescription>
+              <CardTitle>{t.sevenZipSettings.title}</CardTitle>
+              <CardDescription>{t.sevenZipSettings.description}</CardDescription>
             </div>
           </div>
           <Badge variant={isReady ? "success" : "neutral"}>
             {isChecking ? <LoaderCircle className="mr-1 size-3 animate-spin" /> : null}
             {isReady ? <CheckCircle2 className="mr-1 size-3" /> : null}
-            {isChecking ? "Checking" : isReady ? "Ready" : "Not detected"}
+            {isChecking
+              ? t.sevenZipSettings.checking
+              : isReady
+                ? t.sevenZipSettings.ready
+                : t.sevenZipSettings.notDetected}
           </Badge>
         </CardHeader>
         <CardContent className="space-y-3 pt-5">
@@ -64,13 +70,13 @@ export function SevenZipSettings() {
             <div className="min-w-0">
               <p className="text-xs font-medium">
                 {isChecking
-                  ? "Scanning standard install locations and PATH..."
+                  ? t.sevenZipSettings.scanning
                   : isReady
-                    ? status.version ?? "7-Zip executable detected"
-                    : "7-Zip is required for compression and extraction."}
+                    ? status.version ?? t.sevenZipSettings.detectedFallback
+                    : t.sevenZipSettings.required}
               </p>
               <p className="mt-1 break-all text-[11px] text-muted-foreground">
-                {status?.path ?? "Install 7-Zip or provide the full path to 7z.exe."}
+                {status?.path ?? t.sevenZipSettings.pathFallback}
               </p>
             </div>
             <Button
@@ -81,12 +87,12 @@ export function SevenZipSettings() {
               disabled={isChecking}
             >
               <Wrench className="size-4" />
-              {isReady ? "Change path" : "Set up 7-Zip"}
+              {isReady ? t.sevenZipSettings.changePath : t.sevenZipSettings.setup}
             </Button>
           </div>
           {configured ? (
             <p role="status" className="rounded-xl border border-brand/25 bg-brand/10 px-3.5 py-2 text-[11px] text-brand">
-              7-Zip is ready and its path has been saved.
+              {t.sevenZipSettings.savedNotice}
             </p>
           ) : null}
         </CardContent>

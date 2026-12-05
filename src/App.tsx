@@ -2,6 +2,7 @@ import { AppShell } from "@/components/layout/app-shell";
 import { UpdateBanner } from "@/components/updater/update-banner";
 import { UpdateModal } from "@/components/updater/update-modal";
 import { useAutoUpdater } from "@/hooks/use-auto-updater";
+import { useLanguage } from "@/hooks/use-language";
 import { useTaskEvents } from "@/hooks/use-task-events";
 import { useTheme } from "@/hooks/use-theme";
 import { DashboardPage } from "@/pages/dashboard-page";
@@ -25,6 +26,7 @@ const views = {
 
 export default function App() {
   useTheme();
+  useLanguage();
   useTaskEvents();
   useAutoUpdater();
   const activeView = useAppStore((state) => state.activeView);

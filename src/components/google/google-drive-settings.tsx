@@ -15,6 +15,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useI18n } from "@/lib/i18n";
 import {
   connectGoogleDrive,
   disconnectGoogleDrive,
@@ -28,6 +29,7 @@ import type { DriveConnection, DriveFile, GoogleAuthStatus } from "@/types/drive
 const FOLDER_MIME = "application/vnd.google-apps.folder";
 
 export function GoogleDriveSettings() {
+  const { t } = useI18n();
   const [status, setStatus] = useState<GoogleAuthStatus | null>(null);
   const [connection, setConnection] = useState<DriveConnection | null>(null);
   const [files, setFiles] = useState<DriveFile[]>([]);
@@ -46,20 +48,20 @@ export function GoogleDriveSettings() {
         await testConnection();
       }
     } catch {
-      setMessage("Google Drive integration is available in the Tauri desktop runtime.");
+      setMessage(t.driveSettings.runtimeOnly);
     }
   }
 
   async function connect() {
     setBusy("connect");
-    setMessage("Complete sign-in in the browser. Tforart FileForge will continue automatically.");
+    setMessage(t.driveSettings.signInPrompt);
     try {
       await connectGoogleDrive();
       setStatus(await getGoogleAuthStatus());
       await testConnection();
-      setMessage("Google Drive connected. Tokens are stored in Windows Credential Manager.");
+      setMessage(t.driveSettings.connectedNotice);
     } catch (error) {
-      setMessage(toErrorMessage(error));
+      setMessage(toErrorMessage(error, t.driveSettings.unexpectedError));
     } finally {
       setBusy(null);
     }
@@ -72,7 +74,7 @@ export function GoogleDriveSettings() {
       setMessage(null);
     } catch (error) {
       setConnection(null);
-      setMessage(toErrorMessage(error));
+      setMessage(toErrorMessage(error, t.driveSettings.unexpectedError));
     } finally {
       setBusy((current) => (current === "test" ? null : current));
     }
@@ -84,9 +86,9 @@ export function GoogleDriveSettings() {
     try {
       const page = await listGoogleDriveFolder();
       setFiles(page.files);
-      setMessage(`Loaded ${page.files.length} item${page.files.length === 1 ? "" : "s"} from My Drive.`);
+      setMessage(t.driveSettings.loadedItems(page.files.length));
     } catch (error) {
-      setMessage(toErrorMessage(error));
+      setMessage(toErrorMessage(error, t.driveSettings.unexpectedError));
     } finally {
       setBusy(null);
     }
@@ -99,9 +101,9 @@ export function GoogleDriveSettings() {
       setStatus((current) => current ? { ...current, authenticated: false } : current);
       setConnection(null);
       setFiles([]);
-      setMessage("Google OAuth tokens were removed from Windows Credential Manager.");
+      setMessage(t.driveSettings.disconnectedNotice);
     } catch (error) {
-      setMessage(toErrorMessage(error));
+      setMessage(toErrorMessage(error, t.driveSettings.unexpectedError));
     } finally {
       setBusy(null);
     }
@@ -115,32 +117,32 @@ export function GoogleDriveSettings() {
         <div className="flex items-start gap-3">
           <Cloud className="mt-0.5 size-5 text-brand" />
           <div>
-            <CardTitle>Google Drive</CardTitle>
-            <CardDescription>OAuth2 desktop connection and secure token storage.</CardDescription>
+            <CardTitle>{t.driveSettings.title}</CardTitle>
+            <CardDescription>{t.driveSettings.description}</CardDescription>
           </div>
         </div>
         <Badge variant={connected ? "success" : "neutral"}>
           {connected ? <CheckCircle2 className="mr-1 size-3" /> : <CloudOff className="mr-1 size-3" />}
-          {connected ? "Connected" : "Not connected"}
+          {connected ? t.driveSettings.connected : t.driveSettings.notConnected}
         </Badge>
       </CardHeader>
 
       <CardContent className="space-y-4 pt-5">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-border/70 bg-muted/25 p-3.5">
-            <div className="flex items-center gap-2 text-xs font-semibold"><ShieldCheck className="size-4 text-brand" /> Credential security</div>
+            <div className="flex items-center gap-2 text-xs font-semibold"><ShieldCheck className="size-4 text-brand" /> {t.driveSettings.credentialSecurity}</div>
             <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
               {status?.secureStorageAvailable
-                ? "Windows Credential Manager is available. Access and refresh tokens never enter the webview."
-                : "Secure storage status is unavailable until the native app starts."}
+                ? t.driveSettings.secureStorageReady
+                : t.driveSettings.secureStorageUnavailable}
             </p>
           </div>
           <div className="rounded-xl border border-border/70 bg-muted/25 p-3.5">
-            <p className="text-xs font-semibold">OAuth configuration</p>
+            <p className="text-xs font-semibold">{t.driveSettings.oauthConfiguration}</p>
             <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
               {status?.configured
-                ? "Desktop client credentials were loaded from the native environment."
-                : "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are required in .env."}
+                ? t.driveSettings.oauthLoaded
+                : t.driveSettings.oauthMissing}
             </p>
           </div>
         </div>
@@ -153,8 +155,8 @@ export function GoogleDriveSettings() {
               <p className="truncate text-[11px] text-muted-foreground">{connection.user.emailAddress}</p>
             </div>
             <div className="text-right text-[11px] text-muted-foreground">
-              <p>{formatBytes(Number(connection.storageQuota.usage))} used</p>
-              {connection.storageQuota.limit ? <p>of {formatBytes(Number(connection.storageQuota.limit))}</p> : null}
+              <p>{t.driveSettings.used(formatBytes(Number(connection.storageQuota.usage)))}</p>
+              {connection.storageQuota.limit ? <p>{t.driveSettings.ofLimit(formatBytes(Number(connection.storageQuota.limit)))}</p> : null}
             </div>
           </div>
         ) : null}
@@ -181,19 +183,19 @@ export function GoogleDriveSettings() {
           {connected ? (
             <>
               <Button type="button" variant="outline" size="sm" onClick={() => void testConnection()} disabled={busy !== null}>
-                {busy === "test" ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} Test
+                {busy === "test" ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />} {t.driveSettings.test}
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={listRoot} disabled={busy !== null}>
-                {busy === "list" ? <LoaderCircle className="size-3.5 animate-spin" /> : <Folder className="size-3.5" />} List My Drive
+                {busy === "list" ? <LoaderCircle className="size-3.5 animate-spin" /> : <Folder className="size-3.5" />} {t.driveSettings.listMyDrive}
               </Button>
               <Button type="button" variant="ghost" size="sm" onClick={disconnect} disabled={busy !== null}>
-                <LogOut className="size-3.5" /> Disconnect
+                <LogOut className="size-3.5" /> {t.driveSettings.disconnect}
               </Button>
             </>
           ) : (
             <Button type="button" size="sm" onClick={connect} disabled={busy !== null || status?.configured === false}>
               {busy === "connect" ? <LoaderCircle className="size-3.5 animate-spin" /> : <Cloud className="size-3.5" />}
-              {busy === "connect" ? "Waiting for browser" : "Connect Google Drive"}
+              {busy === "connect" ? t.driveSettings.waitingBrowser : t.driveSettings.connect}
             </Button>
           )}
         </div>
@@ -202,11 +204,10 @@ export function GoogleDriveSettings() {
   );
 }
 
-function toErrorMessage(error: unknown): string {
+function toErrorMessage(error: unknown, fallback: string): string {
   return typeof error === "string"
     ? error
     : error instanceof Error
       ? error.message
-      : "An unexpected Google Drive error occurred.";
+      : fallback;
 }
-

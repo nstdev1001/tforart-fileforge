@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
+import { useI18n } from "@/lib/i18n";
 
 interface AlertDialogProps {
   open: boolean;
@@ -18,9 +19,11 @@ export function AlertDialog({
   title,
   description,
   children,
-  closeLabel = "Close",
+  closeLabel,
   onClose,
 }: AlertDialogProps) {
+  const { t } = useI18n();
+  const resolvedCloseLabel = closeLabel ?? t.common.close;
   const dialogRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -82,7 +85,7 @@ export function AlertDialog({
 
         <div className="mt-5 flex justify-end">
           <Button data-alert-dialog-close type="button" size="sm" onClick={onClose}>
-            {closeLabel}
+            {resolvedCloseLabel}
           </Button>
         </div>
       </div>

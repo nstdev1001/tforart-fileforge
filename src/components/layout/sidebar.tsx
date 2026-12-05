@@ -10,6 +10,7 @@ import {
 import { useEffect } from "react";
 
 import { BrandMark } from "@/components/brand-mark";
+import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { type AppView, useAppStore } from "@/store/app-store";
 
@@ -17,24 +18,24 @@ const COMPACT_SIDEBAR_MEDIA_QUERY = "(max-width: 1023px)";
 
 type NavItem = {
   id: AppView;
-  label: string;
   icon: typeof LayoutDashboard;
 };
 
 const primaryNavigation: NavItem[] = [
-  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { id: "upload", label: "Compress & upload", icon: UploadCloud },
-  { id: "download", label: "Download & extract", icon: Download },
-  { id: "watchers", label: "Track folder", icon: Telescope },
-  { id: "tasks", label: "Tasks", icon: ClipboardList },
-  { id: "history", label: "History", icon: History },
+  { id: "dashboard", icon: LayoutDashboard },
+  { id: "upload", icon: UploadCloud },
+  { id: "download", icon: Download },
+  { id: "watchers", icon: Telescope },
+  { id: "tasks", icon: ClipboardList },
+  { id: "history", icon: History },
 ];
 
 const bottomNavigation: NavItem[] = [
-  { id: "settings", label: "Settings", icon: Settings },
+  { id: "settings", icon: Settings },
 ];
 
 export function Sidebar() {
+  const { t } = useI18n();
   const activeView = useAppStore((state) => state.activeView);
   const setActiveView = useAppStore((state) => state.setActiveView);
   const collapsed = useAppStore((state) => state.sidebarCollapsed);
@@ -53,24 +54,33 @@ export function Sidebar() {
     return () => media.removeEventListener("change", handleChange);
   }, [setSidebarCollapsed]);
 
-  function renderNavItem({ id, label, icon: Icon }: NavItem) {
+  function renderNavItem({ id, icon: Icon }: NavItem) {
     const active = id === activeView;
+    const label = t.nav[id];
     return (
       <button
         key={id}
+        type="button"
         aria-current={active ? "page" : undefined}
         aria-label={collapsed ? label : undefined}
         title={collapsed ? label : undefined}
         onClick={() => setActiveView(id)}
         className={cn(
-          "group flex h-10 items-center gap-3 rounded-xl px-3 text-sm font-medium text-muted-foreground transition-colors",
+          "group flex h-10 w-full items-center gap-3 overflow-hidden rounded-xl pl-[15px] pr-3 text-sm font-medium text-muted-foreground transition-colors",
           "hover:bg-accent/70 hover:text-foreground",
           active && "bg-accent text-foreground shadow-xs dark:shadow-none",
-          collapsed && "justify-center px-0",
         )}
       >
         <Icon className="size-[18px] shrink-0" strokeWidth={active ? 2.2 : 1.75} />
-        {!collapsed && <span>{label}</span>}
+        <span
+          aria-hidden={collapsed}
+          className={cn(
+            "whitespace-nowrap transition-opacity duration-200",
+            collapsed ? "pointer-events-none opacity-0" : "opacity-100",
+          )}
+        >
+          {label}
+        </span>
       </button>
     );
   }
@@ -78,25 +88,22 @@ export function Sidebar() {
   return (
     <aside
       className={cn(
-        "relative flex h-full shrink-0 flex-col border-r border-border bg-sidebar px-3 py-4 transition-[width] duration-200",
-        collapsed ? "w-[76px]" : "w-[232px]",
+        "relative flex h-full shrink-0 flex-col overflow-hidden border-r border-border bg-sidebar px-3 py-4 transition-[width] duration-200 ease-out",
+        collapsed ? "w-[72px]" : "w-[232px]",
       )}
     >
       <button
         type="button"
-        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        aria-label={collapsed ? t.nav.expandSidebar : t.nav.collapseSidebar}
         aria-expanded={!collapsed}
-        title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        title={collapsed ? t.nav.expandSidebar : t.nav.collapseSidebar}
         onClick={toggleSidebar}
-        className={cn(
-          "mb-6 flex w-full items-center rounded-xl p-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          collapsed && "justify-center px-0",
-        )}
+        className="mb-6 flex w-full items-center overflow-hidden rounded-xl py-1 pl-2 pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <BrandMark compact={collapsed} />
       </button>
 
-      <nav aria-label="Primary navigation" className="flex flex-1 flex-col gap-1">
+      <nav aria-label={t.nav.primaryAria} className="flex flex-1 flex-col gap-1">
         {primaryNavigation.map(renderNavItem)}
 
         <div className="mt-auto flex flex-col gap-1 pt-4">

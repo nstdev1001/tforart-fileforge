@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useI18n } from "@/lib/i18n";
 import { clearTempArchives, getTempStorageUsage } from "@/lib/tauri";
 import { formatBytes } from "@/lib/utils";
 import type { TempCleanupResult, TempStorageUsage } from "@/types/system";
@@ -12,6 +13,7 @@ function errorText(error: unknown): string {
 }
 
 export function StorageCleanupSettings() {
+  const { t } = useI18n();
   const [usage, setUsage] = useState<TempStorageUsage | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [cleaning, setCleaning] = useState(false);
@@ -52,33 +54,32 @@ export function StorageCleanupSettings() {
       <CardHeader className="flex-row items-start gap-3 border-b border-border/70">
         <HardDrive className="mt-0.5 size-5 text-brand" />
         <div>
-          <CardTitle>Storage cleanup</CardTitle>
+          <CardTitle>{t.storageCleanup.title}</CardTitle>
           <CardDescription>
-            Delete temporary ZIP files Tforart FileForge left in its cache to free up disk space.
+            {t.storageCleanup.description}
           </CardDescription>
         </div>
       </CardHeader>
       <CardContent className="space-y-3 pt-5">
         <div className="flex flex-col gap-4 rounded-xl border border-border/70 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-1">
-            <p className="text-xs font-semibold">Temporary ZIP files</p>
+            <p className="text-xs font-semibold">{t.storageCleanup.tempZipFiles}</p>
             <p className="text-[11px] text-muted-foreground" aria-live="polite">
               {usage === null
-                ? "Checking cache size..."
+                ? t.storageCleanup.checkingCache
                 : isEmpty
-                  ? "The cache is empty."
-                  : `${usage.files} file${usage.files === 1 ? "" : "s"} · ${formatBytes(usage.bytes)}`}
+                  ? t.storageCleanup.cacheEmpty
+                  : t.storageCleanup.usageSummary(usage.files, formatBytes(usage.bytes))}
             </p>
             <p className="text-[11px] leading-relaxed text-muted-foreground">
-              Files used by running, queued or paused tasks are kept. Failed or stopped tasks will
-              compress or download again from the start if you retry them.
+              {t.storageCleanup.keepActiveNote}
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {confirming ? (
               <>
                 <Button type="button" variant="outline" size="sm" onClick={() => setConfirming(false)}>
-                  Cancel
+                  {t.common.cancel}
                 </Button>
                 <Button
                   type="button"
@@ -86,7 +87,7 @@ export function StorageCleanupSettings() {
                   size="sm"
                   onClick={cleanUp}
                 >
-                  <Trash2 className="size-3.5" /> Confirm delete
+                  <Trash2 className="size-3.5" /> {t.storageCleanup.confirmDelete}
                 </Button>
               </>
             ) : (
@@ -101,7 +102,7 @@ export function StorageCleanupSettings() {
                 }}
               >
                 {cleaning ? <Loader2 className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-                {cleaning ? "Cleaning..." : "Clean up"}
+                {cleaning ? t.storageCleanup.cleaning : t.storageCleanup.cleanUp}
               </Button>
             )}
           </div>
@@ -109,9 +110,7 @@ export function StorageCleanupSettings() {
         {result ? (
           <p role="status" className="flex items-center gap-1.5 text-[11px] text-brand">
             <Check className="size-3.5" />
-            Deleted {result.filesDeleted} file{result.filesDeleted === 1 ? "" : "s"}, freed{" "}
-            {formatBytes(result.bytesFreed)}
-            {result.filesSkipped > 0 ? ` · ${result.filesSkipped} kept (in use or locked)` : ""}.
+            {t.storageCleanup.resultSummary(result.filesDeleted, formatBytes(result.bytesFreed), result.filesSkipped)}
           </p>
         ) : null}
         {error ? (

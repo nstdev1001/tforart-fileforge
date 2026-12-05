@@ -47,45 +47,48 @@ function mockCompactMedia(initialMatches: boolean) {
 
 describe("Sidebar", () => {
   beforeEach(() => {
-    useAppStore.setState({ activeView: "dashboard", sidebarCollapsed: false });
+    useAppStore.setState({ activeView: "dashboard", sidebarCollapsed: false, language: "en" });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("auto-expands on wide windows, auto-collapses on narrow windows, and toggles when clicking the logo", async () => {
+  it("auto-expands on wide windows, auto-collapses on narrow windows, and toggles smoothly with opacity", async () => {
     const media = mockCompactMedia(false);
     render(<Sidebar />);
 
+    const dashboardLabel = screen.getByText("Dashboard");
     expect(screen.queryByText("Collapse")).not.toBeInTheDocument();
-    expect(screen.getByText("Dashboard")).toBeInTheDocument();
-    expect(screen.getByText("Settings")).toBeInTheDocument();
+    expect(dashboardLabel).toHaveClass("whitespace-nowrap", "opacity-100");
+    expect(screen.getByText("Settings")).toHaveClass("whitespace-nowrap", "opacity-100");
 
-    // Clicking the logo collapses the sidebar.
+    // Clicking the logo collapses the sidebar by fading labels out without unmounting or wrapping.
     await userEvent.click(screen.getByRole("button", { name: "Collapse sidebar" }));
-    expect(screen.queryByText("Dashboard")).not.toBeInTheDocument();
+    expect(dashboardLabel).toHaveClass("whitespace-nowrap", "opacity-0");
+    expect(dashboardLabel).toHaveAttribute("aria-hidden", "true");
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-expanded", "false");
 
     // Clicking the logo again expands the sidebar.
     await userEvent.click(screen.getByRole("button", { name: "Expand sidebar" }));
-    expect(screen.getByText("Dashboard")).toBeInTheDocument();
+    expect(dashboardLabel).toHaveClass("whitespace-nowrap", "opacity-100");
+    expect(dashboardLabel).toHaveAttribute("aria-hidden", "false");
     expect(screen.getByRole("button", { name: "Collapse sidebar" })).toHaveAttribute("aria-expanded", "true");
 
     // Narrowing the window auto-collapses the sidebar.
     act(() => media.setMatches(true));
-    expect(screen.queryByText("Dashboard")).not.toBeInTheDocument();
+    expect(dashboardLabel).toHaveClass("opacity-0");
 
     // Widening the window auto-expands the sidebar.
     act(() => media.setMatches(false));
-    expect(screen.getByText("Dashboard")).toBeInTheDocument();
+    expect(dashboardLabel).toHaveClass("opacity-100");
   });
 
   it("starts collapsed when the window opens narrow", () => {
     mockCompactMedia(true);
     render(<Sidebar />);
 
-    expect(screen.queryByText("Dashboard")).not.toBeInTheDocument();
+    expect(screen.getByText("Dashboard")).toHaveClass("whitespace-nowrap", "opacity-0");
     expect(screen.getByRole("button", { name: "Expand sidebar" })).toHaveAttribute("aria-expanded", "false");
   });
 });

@@ -18,6 +18,7 @@ import { createPortal } from "react-dom";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useI18n } from "@/lib/i18n";
 import {
   connectGoogleDrive,
   createGoogleDriveFolder,
@@ -42,6 +43,7 @@ interface DriveFolderPickerProps {
 }
 
 export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPickerProps) {
+  const { t } = useI18n();
   const [path, setPath] = useState<DriveFolderSelection[]>([ROOT_FOLDER]);
   const [items, setItems] = useState<DriveFile[]>([]);
   const [nextPageToken, setNextPageToken] = useState<string | undefined>();
@@ -90,14 +92,14 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
       setNextPageToken(page.nextPageToken);
     } catch (reason) {
       if (requestId !== requestIdRef.current) return;
-      const message = toMessage(reason);
+      const message = toMessage(reason, t.drivePicker.unexpectedError);
       setError(message);
       if (isAuthError(message)) setAuthLost(true);
       if (!append) setItems([]);
     } finally {
       if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, []);
+  }, [t.drivePicker.unexpectedError]);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -159,7 +161,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
     event.preventDefault();
     const name = newFolderName.trim();
     if (!name) {
-      setCreateFolderError("Enter a folder name.");
+      setCreateFolderError(t.drivePicker.enterFolderName);
       return;
     }
 
@@ -169,7 +171,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
       const folder = await createGoogleDriveFolder(name, currentFolder.id);
       openFolder(folder);
     } catch (reason) {
-      setCreateFolderError(toMessage(reason));
+      setCreateFolderError(toMessage(reason, t.drivePicker.unexpectedError));
     } finally {
       setCreatingFolder(false);
     }
@@ -198,7 +200,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
       void loadFolder(ROOT_FOLDER.id);
     } catch (reason) {
       setAuthBusy(null);
-      setError(toMessage(reason));
+      setError(toMessage(reason, t.drivePicker.unexpectedError));
     }
   }
 
@@ -243,9 +245,9 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
             <Cloud className="size-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 id={titleId} className="text-sm font-semibold">Choose a Google Drive folder</h2>
+            <h2 id={titleId} className="text-sm font-semibold">{t.drivePicker.title}</h2>
             <p id={descriptionId} className="mt-1 text-xs text-muted-foreground">
-              Browse the connected Drive account. Only folders can be selected as a destination.
+              {t.drivePicker.description}
             </p>
           </div>
           <Button
@@ -254,7 +256,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
             variant="ghost"
             size="icon"
             className="size-8"
-            aria-label="Close Drive browser"
+            aria-label={t.drivePicker.closeAria}
             onClick={onClose}
           >
             <X className="size-4" />
@@ -267,7 +269,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
             variant="ghost"
             size="icon"
             className="size-8"
-            aria-label="Go back"
+            aria-label={t.drivePicker.goBackAria}
             disabled={path.length === 1 || loading}
             onClick={() => openPathIndex(path.length - 2)}
           >
@@ -278,13 +280,13 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
             variant="ghost"
             size="icon"
             className="size-8"
-            aria-label="Refresh folder"
+            aria-label={t.drivePicker.refreshAria}
             disabled={loading}
             onClick={() => void loadFolder(currentFolder.id)}
           >
             <RefreshCw className="size-4" />
           </Button>
-          <nav className="flex min-w-0 flex-1 items-center overflow-x-auto" aria-label="Drive folder path">
+          <nav className="flex min-w-0 flex-1 items-center overflow-x-auto" aria-label={t.drivePicker.pathAria}>
             {path.map((folder, index) => (
               <div key={`${folder.id}-${index}`} className="flex shrink-0 items-center">
                 {index > 0 ? <ChevronRight className="mx-0.5 size-3.5 text-muted-foreground" /> : null}
@@ -309,13 +311,13 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
               setCreateFolderError(null);
             }}
           >
-            <FolderPlus className="size-3.5" /> New folder
+            <FolderPlus className="size-3.5" /> {t.drivePicker.newFolder}
           </Button>
         </div>
 
         {showNewFolderForm ? (
           <form className="border-b border-border/70 bg-primary/[0.04] px-5 py-3" onSubmit={createFolder}>
-            <label className="text-xs font-semibold" htmlFor="new-drive-folder-name">New folder name</label>
+            <label className="block text-xs font-semibold" htmlFor="new-drive-folder-name">{t.drivePicker.newFolderNameLabel}</label>
             <div className="mt-2 flex gap-2">
               <Input
                 id="new-drive-folder-name"
@@ -324,7 +326,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
                 value={newFolderName}
                 disabled={creatingFolder}
                 onChange={(event) => setNewFolderName(event.target.value)}
-                placeholder="Untitled folder"
+                placeholder={t.drivePicker.newFolderPlaceholder}
               />
               <Button
                 type="button"
@@ -336,11 +338,11 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
                   setCreateFolderError(null);
                 }}
               >
-                Cancel
+                {t.common.cancel}
               </Button>
               <Button type="submit" disabled={creatingFolder || !newFolderName.trim()}>
                 {creatingFolder ? <LoaderCircle className="size-4 animate-spin" /> : <FolderPlus className="size-4" />}
-                {creatingFolder ? "Creating..." : "Create folder"}
+                {creatingFolder ? t.drivePicker.creating : t.drivePicker.createFolder}
               </Button>
             </div>
             {createFolderError ? <p role="alert" className="mt-2 text-xs font-medium text-foreground/85">{createFolderError}</p> : null}
@@ -351,11 +353,11 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
-              aria-label="Filter Drive items"
+              aria-label={t.drivePicker.filterAria}
               className="pl-9"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Filter items in this location"
+              placeholder={t.drivePicker.filterPlaceholder}
             />
           </div>
         </div>
@@ -365,21 +367,21 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
             <div className="grid min-h-56 place-items-center px-6 text-center">
               <div>
                 <CloudOff className="mx-auto size-8 text-muted-foreground/60" />
-                <p className="mt-3 text-sm font-semibold">Google Drive is disconnected</p>
-                <p className="mt-1 text-xs text-muted-foreground">The old session was signed out. Connect to sign in again.</p>
+                <p className="mt-3 text-sm font-semibold">{t.drivePicker.disconnectedTitle}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{t.drivePicker.disconnectedDescription}</p>
                 {error ? <p role="alert" className="mt-2 text-xs font-medium text-foreground/85">{error}</p> : null}
                 <Button className="mt-4" type="button" size="sm" disabled={authBusy !== null} onClick={() => void reconnect()}>
                   {authBusy === "connect" ? <LoaderCircle className="size-3.5 animate-spin" /> : <LogIn className="size-3.5" />}
-                  {authBusy === "connect" ? "Waiting for browser" : "Connect Google Drive"}
+                  {authBusy === "connect" ? t.drivePicker.waitingBrowser : t.drivePicker.connectDrive}
                 </Button>
               </div>
             </div>
           ) : error ? (
             <div className="grid min-h-56 place-items-center px-6 text-center">
               <div>
-                <p className="text-sm font-semibold">{authLost ? "Google Drive connection lost" : "Could not load this folder"}</p>
+                <p className="text-sm font-semibold">{authLost ? t.drivePicker.connectionLostTitle : t.drivePicker.loadFailedTitle}</p>
                 <p role="alert" className="mt-1 text-xs font-medium text-foreground/85">{error}</p>
-                {authLost ? <p className="mt-1 text-xs text-muted-foreground">Try again to sign out the old session and connect a new one.</p> : null}
+                {authLost ? <p className="mt-1 text-xs text-muted-foreground">{t.drivePicker.reconnectHint}</p> : null}
                 <Button
                   className="mt-4"
                   type="button"
@@ -389,13 +391,13 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
                   onClick={() => (authLost ? void resetSession() : void loadFolder(currentFolder.id))}
                 >
                   {authBusy === "reset" ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-                  Try again
+                  {t.drivePicker.tryAgain}
                 </Button>
               </div>
             </div>
           ) : loading && items.length === 0 ? (
             <div className="grid min-h-56 place-items-center text-xs text-muted-foreground">
-              <span className="flex items-center gap-2"><LoaderCircle className="size-4 animate-spin" /> Loading Drive items...</span>
+              <span className="flex items-center gap-2"><LoaderCircle className="size-4 animate-spin" /> {t.drivePicker.loadingItems}</span>
             </div>
           ) : visibleItems.length ? (
             <div className="grid gap-1 sm:grid-cols-2">
@@ -426,9 +428,9 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
             <div className="grid min-h-56 place-items-center px-6 text-center">
               <div>
                 <Folder className="mx-auto size-8 text-muted-foreground/60" />
-                <p className="mt-3 text-sm font-semibold">{query ? "No matching items" : "This folder is empty"}</p>
+                <p className="mt-3 text-sm font-semibold">{query ? t.drivePicker.noMatchingItems : t.drivePicker.emptyFolder}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {query ? "Try a different filter." : "You can still choose it as the destination."}
+                  {query ? t.drivePicker.tryDifferentFilter : t.drivePicker.stillChooseDestination}
                 </p>
               </div>
             </div>
@@ -444,7 +446,7 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
                 onClick={() => void loadFolder(currentFolder.id, nextPageToken, true)}
               >
                 {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
-                {loading ? "Loading..." : "Load more"}
+                {loading ? t.drivePicker.loading : t.drivePicker.loadMore}
               </Button>
             </div>
           ) : null}
@@ -452,12 +454,12 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 bg-muted/20 px-5 py-4">
           <p className="min-w-0 truncate text-xs text-muted-foreground">
-            Destination: <span className="font-semibold text-foreground">{currentFolder.name}</span>
+            {t.drivePicker.destinationPrefix} <span className="font-semibold text-foreground">{currentFolder.name}</span>
           </p>
           <div className="flex gap-2">
-            <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+            <Button type="button" variant="ghost" onClick={onClose}>{t.common.cancel}</Button>
             <Button type="button" disabled={loading || creatingFolder || Boolean(error) || needsReconnect} onClick={() => onSelect(currentFolder)}>
-              <FolderCheck className="size-4" /> Choose this folder
+              <FolderCheck className="size-4" /> {t.drivePicker.chooseThisFolder}
             </Button>
           </div>
         </div>
@@ -467,14 +469,14 @@ export function DriveFolderPicker({ open, onClose, onSelect }: DriveFolderPicker
   );
 }
 
-function toMessage(error: unknown) {
+function toMessage(error: unknown, fallback: string) {
   return typeof error === "string"
     ? error
     : error instanceof Error
       ? error.message
-      : "An unexpected Google Drive error occurred.";
+      : fallback;
 }
 
 function isAuthError(message: string) {
-  return /invalid_grant|expired or revoked|token exchange failed|not connected|not signed in|unauthenticated|unauthorized|401|reconnect/i.test(message);
+  return /invalid_grant|expired or revoked|token exchange failed|not connected|not signed in|unauthenticated|unauthorized| 401 |reconnect/i.test(message);
 }

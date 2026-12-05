@@ -14,10 +14,12 @@ import { createPortal } from "react-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { useI18n } from "@/lib/i18n";
 import { formatBytes } from "@/lib/utils";
 import { useUpdaterStore } from "@/store/updater-store";
 
 export function UpdateModal() {
+  const { t } = useI18n();
   const modalOpen = useUpdaterStore((state) => state.modalOpen);
   const setModalOpen = useUpdaterStore((state) => state.setModalOpen);
   const status = useUpdaterStore((state) => state.status);
@@ -81,7 +83,7 @@ export function UpdateModal() {
           <button
             type="button"
             onClick={() => setModalOpen(false)}
-            aria-label="Đóng"
+            aria-label={t.common.close}
             className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <X className="size-4" />
@@ -100,10 +102,10 @@ export function UpdateModal() {
                 id="update-dialog-title"
                 className="text-base font-semibold tracking-tight text-foreground"
               >
-                Cập nhật Tforart FileForge
+                {t.updater.modalTitle}
               </h2>
               <Badge variant="default" className="text-[10px]">
-                Mới
+                {t.updater.modalNewBadge}
               </Badge>
             </div>
 
@@ -113,7 +115,7 @@ export function UpdateModal() {
               <span className="font-mono font-semibold text-brand">{newVersion}</span>
               {updateInfo.date && (
                 <span className="ml-2 text-[11px] text-muted-foreground/80">
-                  • {new Date(updateInfo.date).toLocaleDateString("vi-VN")}
+                  • {new Date(updateInfo.date).toLocaleDateString(t.locale)}
                 </span>
               )}
             </div>
@@ -123,11 +125,11 @@ export function UpdateModal() {
         {/* Changelog / Release Notes */}
         <div className="mt-5 space-y-2">
           <p className="text-xs font-semibold text-foreground">
-            Thông tin phiên bản mới:
+            {t.updater.releaseNotesLabel}
           </p>
-          <div className="max-h-48 overflow-y-auto rounded-xl border border-border/70 bg-muted/40 p-3.5 text-xs text-muted-foreground leading-relaxed">
-            <div className="whitespace-pre-line select-text">
-              {updateInfo.body || "Các cải tiến hiệu năng và bản vá lỗi mới nhất cho Tforart FileForge."}
+          <div className="max-h-48 overflow-y-auto rounded-xl border border-border/70 bg-muted/40 p-3.5 text-xs leading-relaxed text-muted-foreground">
+            <div className="select-text whitespace-pre-line">
+              {updateInfo.body || t.updater.releaseNotesFallback}
             </div>
           </div>
         </div>
@@ -138,7 +140,7 @@ export function UpdateModal() {
             <div className="flex items-center justify-between text-xs">
               <span className="flex items-center gap-2 font-medium text-foreground">
                 <Loader2 className="size-3.5 animate-spin text-brand" />
-                Đang tải gói cài đặt...
+                {t.updater.downloadingPackage}
               </span>
               <span className="font-mono font-semibold text-brand">
                 {downloadProgress}%
@@ -159,9 +161,9 @@ export function UpdateModal() {
           <div className="mt-5 flex items-center gap-3 rounded-xl border border-brand/25 bg-brand/10 p-4 text-brand">
             <CheckCircle2 className="size-5 shrink-0 text-brand" />
             <div className="text-xs">
-              <p className="font-semibold">Đã tải bản cập nhật thành công!</p>
+              <p className="font-semibold">{t.updater.downloadedTitle}</p>
               <p className="mt-0.5 text-[11px] text-foreground/80">
-                Khởi động lại ứng dụng để hoàn tất việc cài đặt phiên bản mới.
+                {t.updater.downloadedSubtitle}
               </p>
             </div>
           </div>
@@ -172,7 +174,7 @@ export function UpdateModal() {
           <div className="mt-5 flex items-start gap-3 rounded-xl border border-foreground/25 bg-foreground/[0.06] p-3.5 text-foreground">
             <AlertTriangle className="mt-0.5 size-4 shrink-0 text-foreground" />
             <div className="flex-1 text-xs">
-              <p className="font-semibold">Không thể cập nhật</p>
+              <p className="font-semibold">{t.updater.updateFailedTitle}</p>
               <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">
                 {errorMessage}
               </p>
@@ -190,7 +192,7 @@ export function UpdateModal() {
                 size="sm"
                 onClick={() => setModalOpen(false)}
               >
-                Khởi động lại sau
+                {t.updater.restartLater}
               </Button>
               <Button
                 type="button"
@@ -199,13 +201,13 @@ export function UpdateModal() {
                 onClick={() => restartApp()}
               >
                 <RotateCw className="size-3.5" />
-                Khởi động lại ngay
+                {t.updater.restartNow}
               </Button>
             </>
           ) : isDownloading ? (
             <Button type="button" size="sm" disabled className="gap-2">
               <Loader2 className="size-3.5 animate-spin" />
-              Đang tải...
+              {t.updater.downloadingButton}
             </Button>
           ) : status === "error" ? (
             <>
@@ -218,7 +220,7 @@ export function UpdateModal() {
                   setModalOpen(false);
                 }}
               >
-                Đóng
+                {t.common.close}
               </Button>
               <Button
                 type="button"
@@ -227,7 +229,7 @@ export function UpdateModal() {
                 onClick={() => downloadAndInstallUpdate()}
               >
                 <RotateCw className="size-3.5" />
-                Thử lại
+                {t.common.retry}
               </Button>
             </>
           ) : (
@@ -238,7 +240,7 @@ export function UpdateModal() {
                 size="sm"
                 onClick={() => setModalOpen(false)}
               >
-                Để sau
+                {t.updater.later}
               </Button>
               <Button
                 type="button"
@@ -247,7 +249,7 @@ export function UpdateModal() {
                 onClick={() => downloadAndInstallUpdate()}
               >
                 <Download className="size-3.5" />
-                Cập nhật ngay
+                {t.updater.updateNow}
               </Button>
             </>
           )}

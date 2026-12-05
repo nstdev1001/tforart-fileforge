@@ -2,9 +2,11 @@ import { useState } from "react";
 
 import { NewCompressUploadForm } from "@/components/tasks/new-compress-upload-form";
 import { TaskCard } from "@/components/tasks/task-card";
+import { useI18n } from "@/lib/i18n";
 import { useAppStore } from "@/store/app-store";
 
 export function UploadPage() {
+  const { t } = useI18n();
   const tasks = useAppStore((state) => state.tasks);
   const [formKey, setFormKey] = useState(0);
   const uploads = tasks.filter((task) => task.kind === "compress-upload");
@@ -15,9 +17,9 @@ export function UploadPage() {
         <NewCompressUploadForm key={formKey} onClose={() => setFormKey((key) => key + 1)} />
       </div>
 
-      <section aria-label="Upload tasks" className="flex min-h-0 flex-1 flex-col gap-3">
+      <section aria-label={t.uploadPage.sectionAria} className="flex min-h-0 flex-1 flex-col gap-3">
         <div className="flex shrink-0 items-center justify-between border-b border-border pb-2">
-          <h2 className="text-sm font-semibold">Upload tasks</h2>
+          <h2 className="text-sm font-semibold">{t.uploadPage.heading}</h2>
           <span className="text-xs text-muted-foreground">{uploads.length}</span>
         </div>
         {uploads.length ? (
@@ -28,7 +30,7 @@ export function UploadPage() {
           </div>
         ) : (
           <p className="rounded-2xl border border-dashed border-border bg-card/40 px-4 py-8 text-center text-xs text-muted-foreground">
-            No compress & upload tasks yet. Tasks you start above will appear here.
+            {t.uploadPage.empty}
           </p>
         )}
       </section>
