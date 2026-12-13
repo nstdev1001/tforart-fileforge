@@ -1,7 +1,7 @@
 import type { TaskLog } from "@/types/task";
 
 export const MAX_SELECTED_NAMES = 20_000;
-export const DEFAULT_OUTPUT_FOLDER = "Selected";
+const FOLDER_SUFFIX = "selected";
 export const MISSING_NAMES_EVENT = "copy.missing_names";
 
 // Same separators as `is_separator` in src-tauri/src/copy_selected.rs. `\s`
@@ -46,7 +46,11 @@ export function resolveDestinationPreview(
   const parent = destinationPath || sourcePath;
   if (!parent) return "";
   if (destinationPath && !createSubfolder) return destinationPath;
-  return `${parent.replace(/[\\/]+$/, "")}\\${DEFAULT_OUTPUT_FOLDER}`;
+  const trimmed = parent.replace(/[\\/]+$/, "");
+  const name = trimmed.split(/[\\/]/).pop() ?? "";
+  // A drive root has no name, so its output folder is just `selected`.
+  const folder = !name || /^[a-z]:$/i.test(name) ? FOLDER_SUFFIX : `${name} - ${FOLDER_SUFFIX}`;
+  return `${trimmed}\\${folder}`;
 }
 
 /** Reads the full missing-name list that the latest run wrote to the task log. */

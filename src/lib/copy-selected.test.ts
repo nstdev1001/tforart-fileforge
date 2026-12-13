@@ -34,10 +34,11 @@ describe("parseSelectedNames", () => {
 describe("resolveDestinationPreview", () => {
   it.each([
     ["", "", true, ""],
-    ["D:\\Shoot", "", true, "D:\\Shoot\\Selected"],
-    ["D:\\Shoot", "", false, "D:\\Shoot\\Selected"],
-    ["D:\\", "", true, "D:\\Selected"],
-    ["D:\\Shoot", "E:\\Out", true, "E:\\Out\\Selected"],
+    ["D:\\Shoot", "", true, "D:\\Shoot\\Shoot - selected"],
+    ["D:\\Shoot", "", false, "D:\\Shoot\\Shoot - selected"],
+    ["D:\\Ảnh\\Đà Lạt 2027\\", "", true, "D:\\Ảnh\\Đà Lạt 2027\\Đà Lạt 2027 - selected"],
+    ["D:\\", "", true, "D:\\selected"],
+    ["D:\\Shoot", "E:\\Out", true, "E:\\Out\\Out - selected"],
     ["D:\\Shoot", "E:\\Out", false, "E:\\Out"],
   ])("resolves source %j and destination %j (subfolder %j) to %j", (source, destination, create, expected) => {
     expect(resolveDestinationPreview(source, destination, create)).toBe(expected);

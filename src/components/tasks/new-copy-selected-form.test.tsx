@@ -19,7 +19,7 @@ const queuedTask: Task = {
   status: "queued",
   stage: "queued",
   sourcePath: "D:\\Shoot",
-  destinationPath: "D:\\Shoot\\Selected",
+  destinationPath: "D:\\Shoot\\Shoot - selected",
   progress: 0,
   bytesProcessed: 0,
   bytesTotal: 0,
@@ -51,7 +51,7 @@ describe("NewCopySelectedForm", () => {
 
     await user.click(browseButton(0));
     await waitFor(() => expect(submitButton()).toBeEnabled());
-    expect(screen.getByLabelText("Destination folder")).toHaveValue("D:\\Shoot\\Selected");
+    expect(screen.getByLabelText("Destination folder")).toHaveValue("D:\\Shoot\\Shoot - selected");
 
     await user.type(namesInput, " a/b");
     expect(await screen.findByText("Not valid file names: a/b")).toBeInTheDocument();
@@ -100,7 +100,7 @@ describe("NewCopySelectedForm", () => {
 
     await user.click(browseButton(1));
     const destination = screen.getByLabelText("Destination folder");
-    await waitFor(() => expect(destination).toHaveValue("E:\\Out\\Selected"));
+    await waitFor(() => expect(destination).toHaveValue("E:\\Out\\Out - selected"));
     await user.click(screen.getByRole("checkbox", { name: /Create a new subfolder/ }));
     expect(destination).toHaveValue("E:\\Out");
     await user.click(screen.getByRole("checkbox", { name: "Include subfolders" }));

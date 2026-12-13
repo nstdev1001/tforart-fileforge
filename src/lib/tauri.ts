@@ -36,7 +36,7 @@ export type CopyFileFilter = "raw_only" | "raw_and_sidecar" | "all_matching";
 export interface StartCopySelectedRequest {
   sourcePath: string;
   namesText: string;
-  /** Omitted: a `Selected` folder inside the source folder. */
+  /** Omitted: a `<source name> - selected` folder inside the source folder. */
   destinationPath?: string;
   createSubfolder: boolean;
   includeSubfolders: boolean;

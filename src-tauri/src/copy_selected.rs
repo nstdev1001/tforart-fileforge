@@ -14,7 +14,7 @@ use walkdir::{DirEntry, WalkDir};
 
 use crate::task_engine::unique_destination_path;
 
-pub const DEFAULT_FOLDER_NAME: &str = "Selected";
+const FOLDER_SUFFIX: &str = "selected";
 const MAX_NAMES: usize = 20_000;
 const MAX_LOGGED_NAMES: usize = 50;
 const RAW_EXTENSIONS: [&str; 23] = [
@@ -39,7 +39,7 @@ pub struct StartCopySelectedRequest {
     pub source_path: String,
     /// Raw pasted text or the content of a .txt file.
     pub names_text: String,
-    /// `None` uses a `Selected` folder inside the source folder.
+    /// `None` uses a `<source name> - selected` folder inside the source folder.
     pub destination_path: Option<String>,
     #[serde(default = "enabled")]
     pub create_subfolder: bool,
@@ -108,7 +108,7 @@ pub fn resolve_destination(
         None => source.to_path_buf(),
     };
     if create_subfolder {
-        let destination = unique_destination_path(&parent, DEFAULT_FOLDER_NAME);
+        let destination = unique_destination_path(&parent, &default_folder_name(&parent));
         std::fs::create_dir(&destination)
             .map_err(|error| format!("cannot create destination folder: {error}"))?;
         return Ok(destination);
@@ -119,7 +119,7 @@ pub fn resolve_destination(
         }
         return Ok(parent);
     }
-    let destination = parent.join(DEFAULT_FOLDER_NAME);
+    let destination = parent.join(default_folder_name(&parent));
     if destination.exists() {
         canonical_folder(&destination, "destination")
     } else {
@@ -137,13 +137,23 @@ pub fn canonical_folder(path: &Path, label: &str) -> Result<PathBuf, String> {
     Ok(canonical)
 }
 
+/// Names an output folder after the folder that contains it. A drive root has
+/// no name, so its output folder is just `selected`.
+fn default_folder_name(parent: &Path) -> String {
+    match parent.file_name() {
+        Some(name) => format!("{} - {FOLDER_SUFFIX}", name.to_string_lossy()),
+        None => FOLDER_SUFFIX.to_owned(),
+    }
+}
+
 /// Whether a folder has the name FileForge gives to its own output folders.
 pub fn is_default_output_folder(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| {
-            name == DEFAULT_FOLDER_NAME || name.starts_with(&format!("{DEFAULT_FOLDER_NAME} ("))
-        })
+    let (Some(name), Some(parent)) = (path.file_name(), path.parent()) else {
+        return false;
+    };
+    let name = name.to_string_lossy();
+    let expected = default_folder_name(parent);
+    name == expected.as_str() || name.starts_with(&format!("{expected} ("))
 }
 
 fn is_same_path(left: &Path, right: &Path) -> bool {
@@ -660,16 +670,23 @@ mod tests {
         let requested = source.to_string_lossy().into_owned();
 
         let plain = resolve_destination(&source, None, false).expect("default folder");
-        assert_eq!(plain, source.join("Selected"));
+        let expected = format!(
+            "{} - selected",
+            source.file_name().expect("source name").to_string_lossy()
+        );
+        assert_eq!(plain, source.join(&expected));
         assert!(!plain.exists());
 
         let first = resolve_destination(&source, None, true).expect("first subfolder");
-        assert_eq!(first, source.join("Selected"));
+        assert_eq!(first, source.join(&expected));
         assert!(first.is_dir());
         let second = resolve_destination(&source, Some(&requested), true).expect("second");
-        assert_eq!(second, source.join("Selected (2)"));
+        assert_eq!(second, source.join(format!("{expected} (2)")));
         assert!(is_default_output_folder(&first) && is_default_output_folder(&second));
-        assert!(!is_default_output_folder(&source.join("Selected photos")));
+        assert!(!is_default_output_folder(
+            &source.join(format!("{expected} photos"))
+        ));
+        assert!(!is_default_output_folder(&source.join("Other - selected")));
 
         assert!(resolve_destination(&source, Some(&requested), false).is_err());
         assert_eq!(
@@ -677,6 +694,15 @@ mod tests {
             first
         );
         assert!(resolve_destination(&source, Some("Z:\\does\\not\\exist"), true).is_err());
+    }
+
+    #[test]
+    fn output_folders_are_named_after_their_parent() {
+        assert_eq!(
+            default_folder_name(Path::new("D:/Ảnh/Đà Lạt 2027")),
+            "Đà Lạt 2027 - selected"
+        );
+        assert_eq!(default_folder_name(Path::new("/")), "selected");
     }
 
     #[tokio::test]

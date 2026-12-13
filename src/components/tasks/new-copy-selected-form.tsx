@@ -16,7 +16,7 @@ import { useAppStore } from "@/store/app-store";
 export interface CopySelectedFormValues {
   sourcePath: string;
   namesText: string;
-  /** Empty: a `Selected` folder inside the source folder. */
+  /** Empty: a `<source name> - selected` folder inside the source folder. */
   destinationPath: string;
   createSubfolder: boolean;
   includeSubfolders: boolean;
