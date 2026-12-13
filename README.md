@@ -2,6 +2,8 @@
 
 Windows desktop task manager and file automation foundation built with Tauri v2, Rust, React, TypeScript, Tailwind CSS, shadcn/ui conventions, Zustand, React Hook Form, Zod, and SQLite.
 
+**New here?** Read [Features and user flows](docs/FEATURES.md) ([Tiếng Việt](docs/FEATURES.vi.md)).
+
 ## Implementation status
 
 Implemented:
@@ -126,7 +128,7 @@ GOOGLE_CLIENT_SECRET=...
 
 6. Run `npm run tauri:dev`, open Settings, and choose **Connect Google Drive**.
 
-FileForge currently requests `https://www.googleapis.com/auth/drive` because later phases must upload to user-selected folders, download an arbitrary Drive file supplied by link, and manage sharing permissions. This is a restricted scope for public external apps and can require Google verification. During development, keep the consent screen in Testing and explicitly add test users.
+FileForge requests `https://www.googleapis.com/auth/drive.file`, which Google limits to files and folders the app created or was explicitly given. During development, keep the consent screen in Testing and explicitly add test users.
 
 Although Google Desktop application client secrets cannot be treated as confidential once an app is distributed, this repository still accepts the provided client secret through the native process environment and never exposes it to Vite or the webview. OAuth access and refresh tokens receive the stronger at-rest protection of Windows Credential Manager.
 
@@ -187,6 +189,10 @@ Use **Send test** in Settings to validate notifications. On Windows, test the fi
 
 ## Bandwidth mode
 
-Settings → Task engine includes a **Maximum bandwidth** toggle. It is off by default: every active worker shares a combined 10 Mbps upload limit and a combined 25 Mbps download limit. Turning it on removes FileForge's rate limit and restores 8 MiB resumable-upload chunks so transfers can use all bandwidth available from the network and Google Drive.
+Settings → Task engine includes a **Maximum bandwidth** toggle. It is on by default: FileForge applies no rate limit and uses 8 MiB resumable-upload chunks. Turning it off makes all active workers share a combined 10 Mbps upload limit and a combined 25 Mbps download limit.
 
 The selected mode is persisted in SQLite and takes effect without restarting FileForge. Default-mode uploads use Google-compatible 256 KiB chunks; download response chunks are paced before being written to disk so concurrent transfers respect the shared directional limit.
+
+## License
+
+[MIT](LICENSE) © 2026 Nguyen Son Tung

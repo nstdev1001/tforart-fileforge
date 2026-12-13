@@ -16,21 +16,21 @@ export const metadata: Metadata = {
 
 export default function Home() {
   return (
-    <div className="main-background min-h-screen text-gray-900 selection:bg-black selection:text-white">
+    <div className="min-h-screen">
       {/* Sticky Navigation Bar */}
       <NavbarHome />
 
       <main className="relative">
-        {/* Hero Section with Live Dashboard Screenshot & Stats */}
+        {/* Hero */}
         <HeroSection />
 
         {/* Features Section */}
         <FeaturesSection />
 
-        {/* Interactive App Screenshots Showcase */}
+        {/* Screens of the app */}
         <ShowcaseSection />
 
-        {/* 3-Step Workflow */}
+        {/* Reliability and 3 steps */}
         <HowItWorksSection />
 
         {/* FAQ Section */}

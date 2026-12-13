@@ -1,130 +1,59 @@
-"use client";
-
-import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { CONTACT_LINKS } from "@/app/_lib/contact";
+import { DOWNLOAD_URL, NAV_LINKS, REPO_URL } from "@/app/_lib/site";
+
+const columns = [
+  { title: "Sản phẩm", links: [...NAV_LINKS, { name: "Tải FileForge", href: DOWNLOAD_URL }] },
+  {
+    title: "Liên hệ",
+    links: CONTACT_LINKS.map(({ label, url }) => ({ name: label, href: url })),
+  },
+  {
+    title: "Thông tin",
+    links: [
+      { name: "Mã nguồn GitHub", href: REPO_URL },
+      { name: "Tforart Production", href: "https://tforart.vn" },
+      { name: "Chính sách bảo mật", href: "/privacy" },
+      { name: "Điều khoản dịch vụ", href: "/terms" },
+    ],
+  },
+];
 
 export default function FooterHome() {
-  const pathname = usePathname();
-
-  const handleNavClick = (
-    e: React.MouseEvent<HTMLAnchorElement>,
-    href: string,
-  ) => {
-    if (href.startsWith("/#") && pathname === "/") {
-      e.preventDefault();
-      const targetId = href.replace("/#", "");
-      const elem = document.getElementById(targetId);
-      if (elem) {
-        elem.scrollIntoView({ behavior: "smooth", block: "start" });
-        window.history.pushState(null, "", href);
-      }
-    }
-  };
-
   return (
-    <footer className="border-t border-black/[0.08] bg-white/90 backdrop-blur-md">
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="flex flex-col items-center justify-between gap-8 md:flex-row">
-          {/* Brand Info */}
-          <div className="flex flex-col items-center gap-3 text-center md:items-start md:text-left">
-            <Link href="/" className="transition-opacity hover:opacity-80">
-              <Image
-                src="/branding/tforart-fileforge-logo.svg"
-                alt="Tforart FileForge Logo"
-                width={160}
-                height={35}
-                className="h-7 w-auto object-contain"
-              />
-            </Link>
-            <p className="max-w-sm text-xs leading-relaxed text-gray-500">
-              Ứng dụng nén 7-Zip & tự động hoá upload Google Drive <br />
-              chuẩn Desktop dành cho Windows.
+    <footer className="bg-forest px-4 pt-14 pb-8 text-sm text-white/70 sm:px-6">
+      <div className="mx-auto max-w-[1240px]">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
+          <div>
+            <p className="text-lg font-semibold text-white">Tforart FileForge</p>
+            <p className="mt-3 max-w-xs leading-relaxed">
+              Nén, tải lên và giao file qua Google Drive trên Windows.
             </p>
           </div>
-
-          {/* Quick Nav Links */}
-          <div className="flex flex-wrap items-center justify-center gap-6 text-xs font-medium text-gray-600">
-            <Link
-              href="/#features"
-              onClick={(e) => handleNavClick(e, "/#features")}
-              className="cursor-pointer !text-gray-600 transition-colors hover:!text-black"
-            >
-              Tính năng
-            </Link>
-            <Link
-              href="/#showcase"
-              onClick={(e) => handleNavClick(e, "/#showcase")}
-              className="cursor-pointer !text-gray-600 transition-colors hover:!text-black"
-            >
-              Trải nghiệm
-            </Link>
-            <Link
-              href="/#how-it-works"
-              onClick={(e) => handleNavClick(e, "/#how-it-works")}
-              className="cursor-pointer !text-gray-600 transition-colors hover:!text-black"
-            >
-              Cách hoạt động
-            </Link>
-            <Link
-              href="/#faq"
-              onClick={(e) => handleNavClick(e, "/#faq")}
-              className="cursor-pointer !text-gray-600 transition-colors hover:!text-black"
-            >
-              Hỏi đáp
-            </Link>
-
-            <Link
-              href="https://tforart.vn"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="!text-gray-600 transition-colors hover:!text-black"
-            >
-              Tforart Production
-            </Link>
-            <Link
-              href="/#download"
-              onClick={(e) => handleNavClick(e, "/#download")}
-              className="!text-gray-600 transition-colors hover:!text-black"
-            >
-              Tải FileForge
-            </Link>
-          </div>
+          {columns.map((column) => (
+            <div key={column.title}>
+              <p className="font-semibold text-white">{column.title}</p>
+              <ul className="mt-2">
+                {column.links.map((link) => (
+                  <li key={link.name}>
+                    <Link
+                      href={link.href}
+                      className="inline-block py-1.5 hover:text-white"
+                      {...(link.href.startsWith("http")
+                        ? { target: "_blank", rel: "noopener noreferrer" }
+                        : {})}
+                    >
+                      {link.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
-
-        {/* Bottom Legal bar */}
-        <div className="mt-8 flex flex-col items-center justify-between gap-10 border-t border-gray-100 pt-6 text-xs text-gray-500 md:flex-row md:gap-0">
-          <div className="order-2 text-center md:order-1 md:text-left">
-            <p>© 2026 Tforart FileForge. All rights reserved.</p>
-            <p className="mt-0.5 text-gray-400">Made by Nguyen Son Tung</p>
-          </div>
-          <div className="order-1 flex flex-wrap items-center justify-center gap-6 md:order-2">
-            <Link
-              href="/privacy"
-              className="!text-gray-500 transition-colors hover:!text-gray-900"
-            >
-              Chính sách bảo mật (Privacy)
-            </Link>
-            <Link
-              href="/terms"
-              className="!text-gray-500 transition-colors hover:!text-gray-900"
-            >
-              Điều khoản dịch vụ (Terms)
-            </Link>
-            {CONTACT_LINKS.map(({ kind, label, url }) => (
-              <Link
-                key={kind}
-                href={url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="!text-gray-500 transition-colors hover:!text-gray-900"
-              >
-                {label}
-              </Link>
-            ))}
-          </div>
-        </div>
+        <p className="mt-10 border-t border-white/10 pt-6 text-[13px]">
+          © 2026 Tforart FileForge. Made by Nguyen Son Tung.
+        </p>
       </div>
     </footer>
   );

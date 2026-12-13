@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { Lexend } from "next/font/google";
 import ContactSourceTracker from "./_components/ContactSourceTracker";
 import "./globals.css";
+
+const lexend = Lexend({ subsets: ["latin", "vietnamese"], variable: "--font-lexend" });
 
 export const metadata: Metadata = {
   title: "Tforart FileForge — Nén 7-Zip & Upload Google Drive Tự Động Cho Windows",
@@ -33,7 +36,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="vi">
+    <html lang="vi" className={lexend.variable}>
       <body className="antialiased">
         <ContactSourceTracker />
         {children}
