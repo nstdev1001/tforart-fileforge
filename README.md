@@ -151,7 +151,7 @@ Resumable sessions and progress are persisted for recovery. Transient network fa
 ## Copy selected photos
 
 1. Open **Copy selected photos** and choose the folder with the original photos.
-2. Paste the names exported by Tforart Review, or load them with **Open .txt**. Names can be separated by new lines, commas, semicolons, or spaces; extensions are ignored and duplicates are removed.
+2. Paste the names exported by Tforart Review, or load them with **Open .txt**. Names can be separated by new lines, commas, semicolons, or spaces; extensions are ignored and duplicates are removed. The form blocks the start button for names with special characters and for names that look joined together, such as `NST01279NST01280`.
 3. Keep the default destination, a new `<folder name> - selected` folder inside the source folder (for example `Đà Lạt 2027 - selected` inside `Đà Lạt 2027`), or browse to another one. Choose whether to copy RAW files only, RAW files with XMP sidecars, or every file with a matching name.
 4. The Task Card shows copied photos, the number of missing names, and, on completion, **Open folder** and **Copy missing names**. A run with missing names still completes; it fails only when nothing matches.
 

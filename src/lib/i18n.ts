@@ -190,7 +190,8 @@ const en = {
   copySelectedForm: {
     sourceRequired: "Choose a source folder.",
     namesRequired: "Enter at least one photo name.",
-    namesInvalid: (entries: string) => `Not valid file names: ${entries}`,
+    namesInvalid: (entries: string) => `Not valid file names: ${entries}. Use only letters, numbers, and _ - . ( )`,
+    namesJoined: (entries: string) => `These look like several names joined together: ${entries}. Separate them with a space, comma, or new line.`,
     tooManyNames: (max: string) => `The list can contain at most ${max} names.`,
     selectionTitle: "Selected photos",
     selectionHint: "Choose the folder to search and paste the photo names.",
@@ -622,7 +623,8 @@ const vi: Messages = {
   copySelectedForm: {
     sourceRequired: "Hãy chọn thư mục nguồn.",
     namesRequired: "Hãy nhập ít nhất một tên ảnh.",
-    namesInvalid: (entries: string) => `Tên file không hợp lệ: ${entries}`,
+    namesInvalid: (entries: string) => `Tên file không hợp lệ: ${entries}. Chỉ dùng chữ, số và các ký tự _ - . ( )`,
+    namesJoined: (entries: string) => `Có vẻ nhiều tên đang bị dính liền: ${entries}. Hãy ngăn cách bằng dấu cách, dấu phẩy hoặc xuống dòng.`,
     tooManyNames: (max: string) => `Danh sách chỉ được có tối đa ${max} tên.`,
     selectionTitle: "Ảnh đã chọn",
     selectionHint: "Chọn thư mục cần tìm và dán danh sách tên ảnh.",

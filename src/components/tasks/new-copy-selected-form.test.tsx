@@ -54,8 +54,24 @@ describe("NewCopySelectedForm", () => {
     expect(screen.getByLabelText("Destination folder")).toHaveValue("D:\\Shoot\\Shoot - selected");
 
     await user.type(namesInput, " a/b");
-    expect(await screen.findByText("Not valid file names: a/b")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not valid file names: a/b.");
+    expect(namesInput).toHaveAttribute("aria-invalid", "true");
     expect(submitButton()).toBeDisabled();
+
+    for (const [value, warning] of [
+      ["NST@01279", "Not valid file names: NST@01279."],
+      ["NST01279NST01280", "joined together: NST01279NST01280."],
+    ]) {
+      await user.clear(namesInput);
+      await user.type(namesInput, value);
+      await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(warning));
+      expect(submitButton()).toBeDisabled();
+    }
+
+    await user.clear(namesInput);
+    await user.type(namesInput, "NST01279 NST01280");
+    await waitFor(() => expect(submitButton()).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 
     await user.clear(namesInput);
     expect(await screen.findByText("Enter at least one photo name.")).toBeInTheDocument();

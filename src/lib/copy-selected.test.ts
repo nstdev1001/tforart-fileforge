@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { missingNamesFromLogs, parseSelectedNames, resolveDestinationPreview } from "@/lib/copy-selected";
+import { findNameProblems, missingNamesFromLogs, parseSelectedNames, resolveDestinationPreview } from "@/lib/copy-selected";
 import type { TaskLog } from "@/types/task";
 
 // The cases match the unit tests in src-tauri/src/copy_selected.rs.
@@ -28,6 +28,30 @@ describe("parseSelectedNames", () => {
 
   it("returns no names for separators only", () => {
     expect(parseSelectedNames(" ,;\r\n\u0085")).toEqual({ names: [], invalid: [] });
+  });
+});
+
+describe("findNameProblems", () => {
+  it("accepts ordinary photo names", () => {
+    expect(findNameProblems(
+      "NST01279, _DSC0001.ARW IMG_20240101_120000 IMG(2) 2027-01-05_0001 NST01279-NST01280 NST01279_NST01280 Ảnh_Cưới01 Ảnh_Cưới01".normalize("NFD"),
+    )).toEqual({ invalid: [], joined: [] });
+  });
+
+  it.each(["NST@01279", "#1", "a&b", "NST01279'", "a，b", "a/b", "..", "x\u200B"])(
+    "reports %j as invalid",
+    (entry) => {
+      expect(findNameProblems(`ok ${entry}`)).toEqual({ invalid: [entry], joined: [] });
+    },
+  );
+
+  it.each([
+    "NST01279NST01280NST01324NST01330",
+    "nst01279NST01280",
+    "NST01279.NST01280",
+    "NST01279.ARWNST01280.ARW",
+  ])("reports %j as joined", (entry) => {
+    expect(findNameProblems(entry)).toEqual({ invalid: [], joined: [entry] });
   });
 });
 

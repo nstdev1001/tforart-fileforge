@@ -9,6 +9,14 @@ export const MISSING_NAMES_EVENT = "copy.missing_names";
 const SEPARATORS = /[\s\u0085,;]+/;
 const INVALID_CHARACTERS = /[<>:"/\\|?*\u0000-\u001f]/;
 
+// Stricter than the backend, which only rejects what Windows cannot store:
+// these are the characters expected in a photo name, in any language.
+const EXPECTED_CHARACTERS = /^[\p{L}\p{M}\p{N}_.()-]+$/u;
+// A hyphen or underscore between two names can be intentional, so it is allowed.
+// The same prefix and number twice in one entry, e.g. NST01279NST01280 or
+// NST01279.NST01280: a separator was lost. Digit-only names cannot be told apart.
+const JOINED_NAMES = /([\p{L}_-]*\p{L}[\p{L}_-]*)\d{3,}(?:\.[a-z0-9]{2,4})?\.?\1\d{3,}/iu;
+
 export interface ParsedNames {
   /** Unique file stems in first-seen order. */
   names: string[];
@@ -35,6 +43,24 @@ export function parseSelectedNames(text: string): ParsedNames {
     names.push(stem);
   }
   return { names, invalid };
+}
+
+export interface NameProblems {
+  /** Entries with characters that are not allowed. */
+  invalid: string[];
+  /** Entries that look like several names without a separator. */
+  joined: string[];
+}
+
+/** Entries the form refuses to submit. */
+export function findNameProblems(text: string): NameProblems {
+  const problems: NameProblems = { invalid: [], joined: [] };
+  for (const entry of new Set(text.split(SEPARATORS))) {
+    if (!entry) continue;
+    if (entry.includes("..") || !EXPECTED_CHARACTERS.test(entry)) problems.invalid.push(entry);
+    else if (JOINED_NAMES.test(entry)) problems.joined.push(entry);
+  }
+  return problems;
 }
 
 /** The folder the backend will use, before any " (2)" suffix is added. */

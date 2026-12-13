@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Copy, FileText, FolderOpen, HardDrive, Images, LoaderCircle } from "lucide-react";
+import { ArrowRight, CircleAlert, Copy, FileText, FolderOpen, HardDrive, Images, LoaderCircle } from "lucide-react";
 import { useMemo, useRef, useState, type ChangeEvent } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
@@ -7,7 +7,7 @@ import { z } from "zod";
 import { PanelArrow, PanelFlow, PanelTitle } from "@/components/tasks/form-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MAX_SELECTED_NAMES, parseSelectedNames, resolveDestinationPreview } from "@/lib/copy-selected";
+import { findNameProblems, MAX_SELECTED_NAMES, parseSelectedNames, resolveDestinationPreview } from "@/lib/copy-selected";
 import { useI18n } from "@/lib/i18n";
 import { toErrorMessage } from "@/lib/seven-zip";
 import { pickFolder, startCopySelected, type CopyFileFilter } from "@/lib/tauri";
@@ -33,6 +33,14 @@ const emptyValues: CopySelectedFormValues = {
 };
 
 const MAX_INVALID_SHOWN = 3;
+const MAX_ENTRY_LENGTH = 40;
+
+function listEntries(entries: string[]): string {
+  const shown = entries
+    .slice(0, MAX_INVALID_SHOWN)
+    .map((entry) => entry.length > MAX_ENTRY_LENGTH ? `${entry.slice(0, MAX_ENTRY_LENGTH)}…` : entry);
+  return shown.join(", ") + (entries.length > MAX_INVALID_SHOWN ? ", …" : "");
+}
 
 interface NewCopySelectedFormProps {
   onClose: () => void;
@@ -51,12 +59,13 @@ export function NewCopySelectedForm({ onClose, initialValues }: NewCopySelectedF
       z.object({
         sourcePath: z.string().min(1, t.copySelectedForm.sourceRequired),
         namesText: z.string().superRefine((text, context) => {
-          const { names, invalid } = parseSelectedNames(text);
+          const { names } = parseSelectedNames(text);
+          const { invalid, joined } = findNameProblems(text);
           const message = invalid.length
-            ? t.copySelectedForm.namesInvalid(
-                invalid.slice(0, MAX_INVALID_SHOWN).join(", ") + (invalid.length > MAX_INVALID_SHOWN ? ", …" : ""),
-              )
-            : !names.length
+            ? t.copySelectedForm.namesInvalid(listEntries(invalid))
+            : joined.length
+              ? t.copySelectedForm.namesJoined(listEntries(joined))
+              : !names.length
               ? t.copySelectedForm.namesRequired
               : names.length > MAX_SELECTED_NAMES
                 ? t.copySelectedForm.tooManyNames(MAX_SELECTED_NAMES.toLocaleString(t.locale))
@@ -142,11 +151,18 @@ export function NewCopySelectedForm({ onClose, initialValues }: NewCopySelectedF
               rows={5}
               spellCheck={false}
               placeholder={t.copySelectedForm.namesPlaceholder}
-              className="w-full resize-y rounded-xl border border-input bg-field px-3.5 py-2.5 text-sm font-normal text-foreground outline-none transition-all placeholder:text-muted-foreground focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring"
+              aria-invalid={Boolean(errors.namesText)}
+              aria-describedby={errors.namesText ? "copy-names-error" : undefined}
+              className="w-full resize-y rounded-xl border border-input bg-field px-3.5 py-2.5 text-sm font-normal text-foreground outline-none transition-all placeholder:text-muted-foreground focus-visible:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring aria-invalid:border-foreground/70"
               {...register("namesText")}
             />
             <p className="font-normal text-muted-foreground" aria-live="polite">{t.copySelectedForm.namesCount(nameCount)}</p>
-            {errors.namesText ? <span className="block break-words font-normal text-foreground/80">{errors.namesText.message}</span> : null}
+            {errors.namesText ? (
+              <p id="copy-names-error" role="alert" className="flex items-start gap-2 rounded-xl border border-foreground/20 bg-foreground/[0.06] px-3.5 py-2.5 font-medium text-foreground">
+                <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
+                <span className="min-w-0 break-words">{errors.namesText.message}</span>
+              </p>
+            ) : null}
           </div>
         </section>
 
