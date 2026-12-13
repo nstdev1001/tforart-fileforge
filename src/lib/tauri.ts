@@ -31,6 +31,18 @@ export interface StartDownloadExtractRequest {
   createSubfolder: boolean;
 }
 
+export type CopyFileFilter = "raw_only" | "raw_and_sidecar" | "all_matching";
+
+export interface StartCopySelectedRequest {
+  sourcePath: string;
+  namesText: string;
+  /** Omitted: a `<source name> - selected` folder inside the source folder. */
+  destinationPath?: string;
+  createSubfolder: boolean;
+  includeSubfolders: boolean;
+  fileFilter: CopyFileFilter;
+}
+
 export interface CreateWatcherRequest {
   name: string;
   localPath: string;
@@ -222,6 +234,12 @@ export async function startDownloadExtract(
   request: StartDownloadExtractRequest,
 ): Promise<Task> {
   return invoke<Task>("start_download_extract", { request });
+}
+
+export async function startCopySelected(
+  request: StartCopySelectedRequest,
+): Promise<Task> {
+  return invoke<Task>("start_copy_selected", { request });
 }
 
 export async function pauseTask(taskId: string): Promise<Task> {

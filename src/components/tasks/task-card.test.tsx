@@ -3,13 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TaskCard } from "@/components/tasks/task-card";
-import { deleteTask, openFolder, retryTask, stopTask } from "@/lib/tauri";
+import { deleteTask, listTaskLogs, openFolder, retryTask, stopTask } from "@/lib/tauri";
 import { folderWatcherToTask } from "@/lib/task-utils";
 import { useAppStore } from "@/store/app-store";
 import { TASK_STATUSES, taskStatusLabel, type FolderWatcher, type Task, type TaskStatus } from "@/types/task";
 
 vi.mock("@/lib/tauri", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/tauri")>()),
+  listTaskLogs: vi.fn(),
   openFolder: vi.fn(),
   pauseTask: vi.fn(),
   resumeTask: vi.fn(),
@@ -344,6 +345,81 @@ describe("TaskCard", () => {
     expect(deleteTask).toHaveBeenCalledWith(task.id);
     await waitFor(() => expect(useAppStore.getState().tasks).toEqual([]));
     expect(useAppStore.getState().removedTaskIds).toContain(task.id);
+  });
+
+  describe("copy-selected tasks", () => {
+    function createCopyTask(status: TaskStatus, missing: number): Task {
+      return {
+        ...createTask(status),
+        kind: "copy-selected",
+        destinationPath: "D:\\Shoot\\Selected",
+        filesDetected: 40,
+        filesUploaded: 12,
+        filesFailed: missing,
+      };
+    }
+
+    it("shows photo progress and the copying stage while running", () => {
+      const task = createCopyTask("running", 0);
+      task.stage = "copying";
+      render(<TaskCard task={task} />);
+
+      expect(screen.getByText("12/40 photos")).toBeInTheDocument();
+      expect(screen.getByText("Copying")).toBeInTheDocument();
+      expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "42");
+      expect(screen.queryByText(/missing/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Copy missing names" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Open folder" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+    });
+
+    it("uses Vietnamese labels", () => {
+      useAppStore.setState({ language: "vi" });
+      const task = createCopyTask("running", 3);
+      task.stage = "scanning";
+      render(<TaskCard task={task} />);
+      useAppStore.setState({ language: "en" });
+
+      expect(screen.getByText("12/40 ảnh")).toBeInTheDocument();
+      expect(screen.getByText("Thiếu 3 tên")).toBeInTheDocument();
+      expect(screen.getByText("Đang quét")).toBeInTheDocument();
+    });
+
+    it("opens the destination and copies the missing names after completion", async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+      vi.mocked(openFolder).mockResolvedValue(undefined);
+      vi.mocked(listTaskLogs).mockResolvedValue([{
+        id: 1,
+        level: "warn",
+        event: "copy.missing_names",
+        message: "2 of 40 names have no matching file: A, B",
+        contextJson: '{"names":["A","B"]}',
+        createdAt: new Date().toISOString(),
+      }]);
+      const task = createCopyTask("completed", 2);
+      render(<TaskCard task={task} />);
+
+      expect(screen.getByText("2 missing")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Copy missing names" }));
+      expect(listTaskLogs).toHaveBeenCalledWith(task.id);
+      expect(writeText).toHaveBeenCalledWith("A\nB");
+      expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole("button", { name: "Open folder" }));
+      expect(openFolder).toHaveBeenCalledWith(task.destinationPath);
+    });
+
+    it("says so when the missing names can no longer be read", async () => {
+      vi.mocked(listTaskLogs).mockResolvedValue([]);
+      render(<TaskCard task={createCopyTask("failed", 2)} />);
+
+      await userEvent.click(screen.getByRole("button", { name: "Copy missing names" }));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The list of missing names is no longer available.",
+      );
+    });
   });
 
   it("renders watcher counts and copies its folder link while running", async () => {

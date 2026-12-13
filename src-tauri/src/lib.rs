@@ -1,5 +1,6 @@
 mod bandwidth;
 mod commands;
+mod copy_selected;
 mod database;
 mod desktop;
 mod google;
@@ -74,6 +75,7 @@ pub fn run() {
             task_engine::set_worker_pool_config,
             task_engine::start_compress_upload,
             task_engine::start_download_extract,
+            task_engine::start_copy_selected,
             task_engine::pause_task,
             task_engine::resume_task,
             task_engine::stop_task,

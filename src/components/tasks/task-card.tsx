@@ -8,6 +8,7 @@ import {
   Ellipsis,
   Eye,
   FolderOpen,
+  Images,
   LoaderCircle,
   Pause,
   Play,
@@ -25,10 +26,12 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { formatEta, formatRelativeTimeLocalized, type Messages, useI18n } from "@/lib/i18n";
+import { missingNamesFromLogs } from "@/lib/copy-selected";
 import { isWatcherAggregateTask, isWatcherChildTask } from "@/lib/task-utils";
 import {
   deleteTask as deleteTaskCommand,
   isOpenFolderError,
+  listTaskLogs,
   openFolder,
   pauseTask,
   resumeTask,
@@ -55,6 +58,7 @@ const statusAppearance: Record<
 const kindIcon = {
   "compress-upload": UploadCloud,
   "download-extract": Download,
+  "copy-selected": Images,
   "watch-upload": Eye,
   watcher: Eye,
 };
@@ -136,6 +140,7 @@ export function TaskCard({ task }: { task: Task }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [missingCopied, setMissingCopied] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [missingFolderPath, setMissingFolderPath] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -161,6 +166,10 @@ export function TaskCard({ task }: { task: Task }) {
   const displayProgress = task.status === "completed" ? 100 : task.progress;
   const showCopyLink =
     task.status === "completed" && task.kind === "compress-upload" && Boolean(task.driveWebViewLink);
+  const isCopySelected = task.kind === "copy-selected";
+  const hasLocalDestination = task.kind === "download-extract" || isCopySelected;
+  const missingNames = isCopySelected ? task.filesFailed ?? 0 : 0;
+  const showOpenCopyFolder = isCopySelected && task.status === "completed" && Boolean(task.destinationPath);
   const displaySourcePath = stripVerbatimPrefix(task.sourcePath);
   const phases = task.kind === "compress-upload" ? compressUploadPhases(task, t) : null;
   const trackedFolderName = isWatcherAggregate ? folderNameFromPath(task.sourcePath) : undefined;
@@ -234,6 +243,22 @@ export function TaskCard({ task }: { task: Task }) {
       await navigator.clipboard.writeText(task.driveWebViewLink);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async function copyMissingNames() {
+    setActionError(null);
+    try {
+      const names = missingNamesFromLogs(await listTaskLogs(task.id));
+      if (!names.length) {
+        setActionError(t.taskCard.missingNamesUnavailable);
+        return;
+      }
+      await navigator.clipboard.writeText(names.join("\n"));
+      setMissingCopied(true);
+      window.setTimeout(() => setMissingCopied(false), 1800);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : String(error));
     }
@@ -360,7 +385,7 @@ export function TaskCard({ task }: { task: Task }) {
                     aria-label={t.taskCard.taskActions(task.name)}
                     className="absolute right-0 top-full z-50 mt-1.5 min-w-40 rounded-xl border border-border bg-card p-1.5 shadow-lg"
                   >
-                    {task.kind !== "download-extract" && task.driveWebViewLink ? (
+                    {!hasLocalDestination && task.driveWebViewLink ? (
                       <button
                         type="button"
                         role="menuitem"
@@ -371,7 +396,7 @@ export function TaskCard({ task }: { task: Task }) {
                         {isWatcherAggregate ? t.taskCard.copyFolderLink : t.taskCard.copyLink}
                       </button>
                     ) : null}
-                    {task.kind === "download-extract" && task.destinationPath ? (
+                    {hasLocalDestination && task.destinationPath ? (
                       <button
                         type="button"
                         role="menuitem"
@@ -389,7 +414,9 @@ export function TaskCard({ task }: { task: Task }) {
                       role="menuitem"
                       className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium text-foreground outline-none transition-colors hover:bg-accent focus:bg-accent disabled:pointer-events-none disabled:opacity-50"
                       disabled={controlBusy}
-                      title={confirmingDelete ? t.taskCard.confirmDeleteTitle : undefined}
+                      title={confirmingDelete
+                        ? isCopySelected ? t.taskCard.confirmStopCopyTitle : t.taskCard.confirmDeleteTitle
+                        : undefined}
                       onClick={deleteTask}
                     >
                       <Trash2 className="size-3.5" />
@@ -438,6 +465,20 @@ export function TaskCard({ task }: { task: Task }) {
                     <span>{t.taskCard.detected(task.filesDetected ?? 0)}</span>
                     <span>{t.taskCard.uploaded(task.filesUploaded ?? 0)}</span>
                   </span>
+                ) : isCopySelected ? (
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-3">
+                    <span className="font-medium text-foreground">
+                      {t.taskCard.photosCopied(task.filesUploaded ?? 0, task.filesDetected ?? 0)}
+                    </span>
+                    {missingNames > 0 ? (
+                      <span className="flex items-center gap-1 font-medium text-foreground">
+                        <CircleAlert className="size-3" /> {t.taskCard.namesMissing(missingNames)}
+                      </span>
+                    ) : null}
+                    {task.bytesTotal > 0 ? (
+                      <span>{formatBytes(task.bytesProcessed)} / {formatBytes(task.bytesTotal)}</span>
+                    ) : null}
+                  </span>
                 ) : (
                   <span>
                     {formatBytes(task.bytesProcessed)} / {formatBytes(task.bytesTotal)}
@@ -481,8 +522,19 @@ export function TaskCard({ task }: { task: Task }) {
               </Button>
             </div>
           ) : null}
-          {(canTogglePause || canStop || canRetry) ? (
-            <div className="mt-3 flex justify-end gap-2 border-t border-border/60 pt-3">
+          {(canTogglePause || canStop || canRetry || missingNames > 0 || showOpenCopyFolder) ? (
+            <div className="mt-3 flex flex-wrap justify-end gap-2 border-t border-border/60 pt-3">
+              {missingNames > 0 ? (
+                <Button variant="outline" size="sm" className="h-7" onClick={copyMissingNames}>
+                  {missingCopied ? <Check className="size-3" /> : <Copy className="size-3" />}
+                  {missingCopied ? t.taskCard.copied : t.taskCard.copyMissingNames}
+                </Button>
+              ) : null}
+              {showOpenCopyFolder ? (
+                <Button variant="outline" size="sm" className="h-7" disabled={controlBusy} onClick={openDestinationFolder}>
+                  <FolderOpen className="size-3" /> {t.taskCard.openFolder}
+                </Button>
+              ) : null}
               {canTogglePause ? (
                 <Button variant="outline" size="sm" className="h-7" disabled={controlBusy} onClick={togglePause}>
                   {task.status === "paused" ? <Play className="size-3" /> : <Pause className="size-3" />}

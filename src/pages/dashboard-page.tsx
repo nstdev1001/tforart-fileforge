@@ -1,4 +1,4 @@
-import { ArrowRight, Download, Telescope, UploadCloud } from "lucide-react";
+import { ArrowRight, Download, Images, Telescope, UploadCloud } from "lucide-react";
 
 import { TaskCard } from "@/components/tasks/task-card";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { useAppStore } from "@/store/app-store";
 const actions = [
   { id: "upload", icon: UploadCloud },
   { id: "download", icon: Download },
+  { id: "copy-selected", icon: Images },
   { id: "watchers", icon: Telescope },
 ] as const;
 
@@ -18,7 +19,7 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-8">
-      <section aria-label={t.dashboard.quickStartAria} className="grid gap-4 md:grid-cols-3">
+      <section aria-label={t.dashboard.quickStartAria} className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {actions.map(({ id, icon: Icon }) => (
           <button
             key={id}

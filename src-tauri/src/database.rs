@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use thiserror::Error;
 
 const DATABASE_FILE: &str = "fileforge.db";
-const LATEST_SCHEMA_VERSION: i64 = 10;
+const LATEST_SCHEMA_VERSION: i64 = 11;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -32,6 +32,10 @@ pub struct TaskRecord {
     pub error_message: Option<String>,
     pub drive_file_id: Option<String>,
     pub drive_web_view_link: Option<String>,
+    /// Only set for copy_selected tasks: names requested, copied, and missing.
+    pub files_detected: Option<u64>,
+    pub files_uploaded: Option<u64>,
+    pub files_failed: Option<u64>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -99,6 +103,9 @@ pub struct TaskUpdate<'a> {
     pub resumable_session_uri: Option<&'a str>,
     pub drive_file_id: Option<&'a str>,
     pub drive_web_view_link: Option<&'a str>,
+    pub files_detected: Option<u64>,
+    pub files_uploaded: Option<u64>,
+    pub files_failed: Option<u64>,
 }
 
 pub struct Database {
@@ -231,6 +238,33 @@ impl Database {
         Ok(())
     }
 
+    pub fn create_copy_selected_task(
+        &self,
+        id: &str,
+        name: &str,
+        source_path: &str,
+        destination_path: &str,
+        names_requested: u64,
+        options_json: &str,
+    ) -> Result<(), DatabaseError> {
+        let connection = self.lock()?;
+        connection.execute(
+            "INSERT INTO tasks (
+               id, name, task_type, status, stage, source_path, destination_path,
+               files_detected, options_json
+             ) VALUES (?1, ?2, 'copy_selected', 'queued', 'queued', ?3, ?4, ?5, ?6)",
+            params![
+                id,
+                name,
+                source_path,
+                destination_path,
+                names_requested,
+                options_json
+            ],
+        )?;
+        Ok(())
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn create_watch_upload_task(
         &self,
@@ -277,7 +311,8 @@ impl Database {
             "SELECT id, name, task_type, status, stage, COALESCE(source_path, ''),
                     destination_path, progress, bytes_processed, bytes_total,
                     speed_bytes_per_second, eta_seconds, retry_count, error_message,
-                    drive_file_id, drive_web_view_link, created_at, updated_at
+                    drive_file_id, drive_web_view_link, created_at, updated_at,
+                    files_detected, files_uploaded, files_failed
              FROM tasks WHERE id = ?1",
             [id],
             |row| {
@@ -560,6 +595,7 @@ impl Database {
                resumable_session_uri = ?12,
                drive_file_id = COALESCE(?13, drive_file_id),
                drive_web_view_link = COALESCE(?14, drive_web_view_link),
+               files_detected = ?15, files_uploaded = ?16, files_failed = ?17,
                started_at = CASE WHEN started_at IS NULL AND ?2 = 'running'
                  THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE started_at END,
                completed_at = CASE WHEN ?2 = 'completed'
@@ -581,6 +617,9 @@ impl Database {
                 task.resumable_session_uri,
                 task.drive_file_id,
                 task.drive_web_view_link,
+                task.files_detected,
+                task.files_uploaded,
+                task.files_failed,
             ],
         )?;
         Ok(())
@@ -593,10 +632,22 @@ impl Database {
         event: &str,
         message: &str,
     ) -> Result<(), DatabaseError> {
+        self.append_log_with_context(task_id, level, event, message, None)
+    }
+
+    pub fn append_log_with_context(
+        &self,
+        task_id: &str,
+        level: &str,
+        event: &str,
+        message: &str,
+        context_json: Option<&str>,
+    ) -> Result<(), DatabaseError> {
         let connection = self.lock()?;
         connection.execute(
-            "INSERT INTO logs (task_id, level, event, message) VALUES (?1, ?2, ?3, ?4)",
-            params![task_id, level, event, message],
+            "INSERT INTO logs (task_id, level, event, message, context_json)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![task_id, level, event, message, context_json],
         )?;
         Ok(())
     }
@@ -607,31 +658,13 @@ impl Database {
             "SELECT id, name, task_type, status, stage, COALESCE(source_path, ''),
                     destination_path, progress, bytes_processed, bytes_total,
                     speed_bytes_per_second, eta_seconds, retry_count, error_message,
-                    drive_file_id, drive_web_view_link, created_at, updated_at
+                    drive_file_id, drive_web_view_link, created_at, updated_at,
+                    files_detected, files_uploaded, files_failed
              FROM tasks ORDER BY created_at DESC",
         )?;
         let rows = statement.query_map([], |row| {
             let task_type: String = row.get(2)?;
-            Ok(TaskRecord {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                kind: task_type.replace('_', "-"),
-                status: row.get(3)?,
-                stage: row.get(4)?,
-                source_path: row.get(5)?,
-                destination_path: row.get(6)?,
-                progress: row.get(7)?,
-                bytes_processed: row.get(8)?,
-                bytes_total: row.get(9)?,
-                speed_bytes_per_second: row.get(10)?,
-                eta_seconds: row.get(11)?,
-                retry_count: row.get(12)?,
-                error_message: row.get(13)?,
-                drive_file_id: row.get(14)?,
-                drive_web_view_link: row.get(15)?,
-                created_at: row.get(16)?,
-                updated_at: row.get(17)?,
-            })
+            task_record_from_row(row, task_type)
         })?;
 
         rows.collect::<Result<Vec<_>, _>>()
@@ -644,7 +677,8 @@ impl Database {
             "SELECT id, name, task_type, status, stage, COALESCE(source_path, ''),
                     destination_path, progress, bytes_processed, bytes_total,
                     speed_bytes_per_second, eta_seconds, retry_count, error_message,
-                    drive_file_id, drive_web_view_link, created_at, updated_at
+                    drive_file_id, drive_web_view_link, created_at, updated_at,
+                    files_detected, files_uploaded, files_failed
              FROM tasks
              WHERE task_type <> 'watch_upload'
              ORDER BY created_at DESC",
@@ -665,10 +699,13 @@ impl Database {
                     destination_path, progress, bytes_processed, bytes_total,
                     speed_bytes_per_second, eta_seconds, retry_count, error_message,
                     drive_file_id, drive_web_view_link, created_at, updated_at,
-                    archive_path, resumable_session_uri, options_json, watcher_id
+                    archive_path, resumable_session_uri, options_json, watcher_id,
+                    files_detected, files_uploaded, files_failed
              FROM tasks
              WHERE status IN ('queued', 'running', 'paused', 'waiting_for_network')
-               AND task_type IN ('compress_upload', 'download_extract', 'watch_upload')
+               AND task_type IN (
+                 'compress_upload', 'download_extract', 'watch_upload', 'copy_selected'
+               )
              ORDER BY created_at ASC",
         )?;
         let rows = statement.query_map([], |row| {
@@ -730,7 +767,7 @@ impl Database {
                 "SELECT archive_path FROM tasks
                  WHERE id = ?1
                    AND status IN ('failed', 'completed', 'stopped', 'waiting_for_network')
-                   AND task_type IN ('compress_upload', 'download_extract')",
+                   AND task_type IN ('compress_upload', 'download_extract', 'copy_selected')",
                 [task_id],
                 |row| row.get::<_, Option<String>>(0),
             )
@@ -772,7 +809,8 @@ impl Database {
             "SELECT id, name, task_type, status, stage, COALESCE(source_path, ''),
                     destination_path, progress, bytes_processed, bytes_total,
                     speed_bytes_per_second, eta_seconds, retry_count, error_message,
-                    drive_file_id, drive_web_view_link, created_at, updated_at
+                    drive_file_id, drive_web_view_link, created_at, updated_at,
+                    files_detected, files_uploaded, files_failed
              FROM tasks WHERE id = ?1",
             [task_id],
             |row| {
@@ -793,16 +831,15 @@ impl Database {
         let mut connection = self.lock()?;
         let transaction = connection.transaction()?;
         let status_first = expected_statuses.first().copied().unwrap_or_default();
-        let status_second = expected_statuses
-            .get(1)
-            .copied()
-            .unwrap_or(status_first);
+        let status_second = expected_statuses.get(1).copied().unwrap_or(status_first);
         let changed = transaction.execute(
             "UPDATE tasks SET status = 'queued', error_message = NULL,
                     speed_bytes_per_second = NULL, eta_seconds = NULL,
                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
              WHERE id = ?1 AND status IN (?2, ?3)
-               AND task_type IN ('compress_upload', 'download_extract', 'watch_upload')
+               AND task_type IN (
+                 'compress_upload', 'download_extract', 'watch_upload', 'copy_selected'
+               )
                AND (?4 = 1 OR task_type != 'watch_upload')",
             params![
                 task_id,
@@ -819,7 +856,8 @@ impl Database {
                     destination_path, progress, bytes_processed, bytes_total,
                     speed_bytes_per_second, eta_seconds, retry_count, error_message,
                     drive_file_id, drive_web_view_link, created_at, updated_at,
-                    archive_path, resumable_session_uri, options_json, watcher_id
+                    archive_path, resumable_session_uri, options_json, watcher_id,
+                    files_detected, files_uploaded, files_failed
              FROM tasks WHERE id = ?1",
             [task_id],
             recoverable_task_from_row,
@@ -965,6 +1003,27 @@ fn apply_migrations(connection: &mut Connection) -> Result<(), rusqlite::Error> 
         transaction.commit()?;
     }
 
+    let current_version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    if current_version < 11 {
+        connection.pragma_update(None, "foreign_keys", "OFF")?;
+        let migration_result = (|| -> Result<(), rusqlite::Error> {
+            let transaction = connection.transaction()?;
+            transaction.execute_batch(include_str!("../migrations/0011_copy_selected_task.sql"))?;
+            let violation: Option<i64> = transaction
+                .query_row("PRAGMA foreign_key_check", [], |_| Ok(1_i64))
+                .optional()?;
+            if violation.is_some() {
+                return Err(rusqlite::Error::InvalidQuery);
+            }
+            transaction.pragma_update(None, "user_version", 11)?;
+            transaction.commit()?;
+            Ok(())
+        })();
+        let foreign_keys_result = connection.pragma_update(None, "foreign_keys", "ON");
+        migration_result?;
+        foreign_keys_result?;
+    }
+
     let final_version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if final_version != LATEST_SCHEMA_VERSION {
         return Err(rusqlite::Error::InvalidQuery);
@@ -1004,6 +1063,9 @@ fn task_record_from_row(
         error_message: row.get(13)?,
         drive_file_id: row.get(14)?,
         drive_web_view_link: row.get(15)?,
+        files_detected: row.get("files_detected")?,
+        files_uploaded: row.get("files_uploaded")?,
+        files_failed: row.get("files_failed")?,
         created_at: row.get(16)?,
         updated_at: row.get(17)?,
     })
@@ -1241,6 +1303,177 @@ mod tests {
     }
 
     #[test]
+    fn migration_v11_upgrades_a_v10_database_and_keeps_existing_rows() {
+        let mut connection = Connection::open_in_memory().expect("in-memory SQLite");
+        configure_connection(&connection).expect("configure SQLite");
+        connection
+            .pragma_update(None, "foreign_keys", "OFF")
+            .expect("allow table rebuilds");
+        for (version, migration) in [
+            (1, include_str!("../migrations/0001_initial.sql")),
+            (2, include_str!("../migrations/0002_task_workflow.sql")),
+            (3, include_str!("../migrations/0003_task_recovery.sql")),
+            (4, include_str!("../migrations/0004_watch_automation.sql")),
+            (5, include_str!("../migrations/0005_desktop_experience.sql")),
+            (6, include_str!("../migrations/0006_bandwidth_mode.sql")),
+            (
+                7,
+                include_str!("../migrations/0007_watcher_drive_folder_name.sql"),
+            ),
+            (
+                8,
+                include_str!("../migrations/0008_waiting_for_network.sql"),
+            ),
+            (
+                9,
+                include_str!("../migrations/0009_stopped_task_status.sql"),
+            ),
+            (
+                10,
+                include_str!("../migrations/0010_default_maximum_bandwidth_on.sql"),
+            ),
+        ] {
+            connection
+                .execute_batch(migration)
+                .expect("apply v10 migration");
+            connection
+                .pragma_update(None, "user_version", version)
+                .expect("advance schema version");
+        }
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .expect("restore FK enforcement");
+        connection
+            .execute_batch(
+                "INSERT INTO watchers (id, name, local_path) VALUES ('w', 'Watcher', 'C:\\renders');
+                 INSERT INTO tasks (
+                   id, name, task_type, status, stage, source_path, archive_path,
+                   options_json, watcher_id, bytes_processed, bytes_total
+                 ) VALUES (
+                   'old', 'Old upload', 'watch_upload', 'stopped', 'uploading', 'C:\\source',
+                   'C:\\cache\\old.zip', '{\"a\":1}', 'w', 5, 10
+                 );
+                 INSERT INTO logs (task_id, level, event, message)
+                 VALUES ('old', 'info', 'task.stopped', 'stopped');",
+            )
+            .expect("insert v10 rows");
+        let copy_insert =
+            "INSERT INTO tasks (id, name, task_type) VALUES ('new', 'Copy', 'copy_selected')";
+        assert!(connection.execute(copy_insert, []).is_err());
+        let indexes = |connection: &Connection| -> Vec<String> {
+            connection
+                .prepare(
+                    "SELECT name FROM sqlite_master
+                     WHERE type = 'index' AND tbl_name = 'tasks' AND name LIKE 'idx_%' ORDER BY name",
+                )
+                .and_then(|mut statement| {
+                    statement.query_map([], |row| row.get(0))?.collect()
+                })
+                .expect("task indexes")
+        };
+        let indexes_before = indexes(&connection);
+
+        apply_migrations(&mut connection).expect("upgrade v10 schema");
+
+        let retained: (String, String, String, String, u64, Option<u64>) = connection
+            .query_row(
+                "SELECT status, archive_path, options_json, watcher_id, bytes_total, files_detected
+                 FROM tasks WHERE id = 'old'",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                },
+            )
+            .expect("retained task");
+        assert_eq!(
+            retained,
+            (
+                "stopped".to_owned(),
+                "C:\\cache\\old.zip".to_owned(),
+                "{\"a\":1}".to_owned(),
+                "w".to_owned(),
+                10,
+                None
+            )
+        );
+        assert_eq!(indexes(&connection), indexes_before);
+        connection
+            .execute(copy_insert, [])
+            .expect("copy_selected type accepted");
+        connection
+            .execute("DELETE FROM tasks WHERE id = 'old'", [])
+            .expect("delete migrated task");
+        assert_eq!(
+            connection
+                .query_row("SELECT COUNT(*) FROM logs", [], |row| row.get::<_, u64>(0))
+                .expect("logs still cascade"),
+            0
+        );
+    }
+
+    #[test]
+    fn copy_selected_tasks_are_recoverable_retryable_and_deletable() {
+        let directory = tempfile::tempdir().expect("temporary database directory");
+        let database = Database::open(directory.path().join("copy.db")).expect("database");
+        database
+            .create_copy_selected_task(
+                "copy",
+                "Copy 2 selected photos",
+                "C:\\shoot",
+                "C:\\shoot\\Selected",
+                2,
+                "{}",
+            )
+            .expect("create task");
+
+        let recoverable = database.list_recoverable_tasks().expect("recoverable");
+        assert_eq!(recoverable.len(), 1);
+        assert_eq!(recoverable[0].task_type, "copy_selected");
+        assert_eq!(recoverable[0].record.kind, "copy-selected");
+        assert_eq!(recoverable[0].record.files_detected, Some(2));
+        assert_eq!(recoverable[0].record.files_uploaded, None);
+
+        database
+            .append_log_with_context(
+                "copy",
+                "warn",
+                "copy.missing_names",
+                "1 missing",
+                Some(r#"{"names":["A"]}"#),
+            )
+            .expect("append log with context");
+        assert_eq!(
+            database.list_task_logs("copy").expect("logs")[0]
+                .context_json
+                .as_deref(),
+            Some(r#"{"names":["A"]}"#)
+        );
+
+        database
+            .mark_recovery_failed("copy", "source missing")
+            .expect("fail task");
+        assert_eq!(
+            database
+                .claim_retryable_task("copy")
+                .expect("retry copy task")
+                .record
+                .status,
+            "queued"
+        );
+        database
+            .mark_recovery_failed("copy", "source missing")
+            .expect("fail task again");
+        assert_eq!(database.delete_inactive_task("copy").expect("delete"), None);
+    }
+
+    #[test]
     fn existing_v8_database_is_rejected_when_foreign_keys_are_corrupt() {
         let mut connection = Connection::open_in_memory().expect("in-memory SQLite");
         configure_connection(&connection).expect("configure SQLite");
@@ -1310,7 +1543,10 @@ mod tests {
                 .as_deref(),
             Some("C:\\cache\\failed.zip")
         );
-        assert!(database.list_task_logs("failed-task").expect("logs").is_empty());
+        assert!(database
+            .list_task_logs("failed-task")
+            .expect("logs")
+            .is_empty());
         assert!(matches!(
             database.delete_inactive_task("running-task"),
             Err(DatabaseError::TaskNotDeletable(_))
@@ -1873,7 +2109,10 @@ mod tests {
         {
             let connection = database.connection().expect("connection");
             connection
-                .execute("UPDATE tasks SET status = 'stopped' WHERE id = 'task-stop'", [])
+                .execute(
+                    "UPDATE tasks SET status = 'stopped' WHERE id = 'task-stop'",
+                    [],
+                )
                 .expect("mark stopped again");
         }
         assert_eq!(

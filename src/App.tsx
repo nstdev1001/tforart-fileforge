@@ -5,6 +5,7 @@ import { useAutoUpdater } from "@/hooks/use-auto-updater";
 import { useLanguage } from "@/hooks/use-language";
 import { useTaskEvents } from "@/hooks/use-task-events";
 import { useTheme } from "@/hooks/use-theme";
+import { CopySelectedPage } from "@/pages/copy-selected-page";
 import { DashboardPage } from "@/pages/dashboard-page";
 import { HistoryPage } from "@/pages/history-page";
 import { DownloadPage } from "@/pages/download-page";
@@ -18,6 +19,7 @@ const views = {
   dashboard: DashboardPage,
   upload: UploadPage,
   download: DownloadPage,
+  "copy-selected": CopySelectedPage,
   watchers: WatchersPage,
   tasks: TasksPage,
   history: HistoryPage,
