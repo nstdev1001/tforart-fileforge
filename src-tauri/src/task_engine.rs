@@ -14,6 +14,7 @@ use tokio::sync::{Notify, RwLock};
 use uuid::Uuid;
 
 use crate::{
+    copy_selected::{self, InFlightCopy, StartCopySelectedRequest},
     database::{Database, LogRecord, RecoverableTask, TaskRecord, TaskUpdate},
     desktop,
     google::{parse_drive_file_id, DownloadEvent, DriveError, GoogleService, UploadEvent},
@@ -25,6 +26,7 @@ const MIN_CONCURRENCY: usize = 1;
 const MAX_CONCURRENCY: usize = 10;
 const NETWORK_RECHECK_INITIAL: Duration = Duration::from_secs(5);
 const NETWORK_RECHECK_MAX: Duration = Duration::from_secs(30);
+const COPY_PROGRESS_INTERVAL: Duration = Duration::from_millis(125);
 
 pub struct PauseGate {
     paused: AtomicBool,
@@ -145,6 +147,8 @@ struct TaskControl {
     gate: Arc<PauseGate>,
     runtime: Arc<StdMutex<TaskRuntime>>,
     cancel: CancelSignal,
+    /// Only used by copy_selected tasks; empty for every other workflow.
+    in_flight_copy: InFlightCopy,
 }
 
 impl TaskControl {
@@ -157,6 +161,7 @@ impl TaskControl {
             }),
             runtime: Arc::new(StdMutex::new(runtime)),
             cancel: CancelSignal::new(),
+            in_flight_copy: InFlightCopy::default(),
         }
     }
 }
@@ -594,6 +599,83 @@ pub async fn start_download_extract(
             recovery_stage: None,
             resume_existing: false,
             verify_download_artifact: false,
+        },
+        engine.pool.clone(),
+    ));
+    Ok(record)
+}
+
+#[tauri::command]
+pub async fn start_copy_selected(
+    request: StartCopySelectedRequest,
+    app: AppHandle,
+    database: State<'_, Database>,
+    engine: State<'_, TaskEngine>,
+) -> Result<TaskRecord, String> {
+    let names = copy_selected::parse_names(&request.names_text)?;
+    let source = copy_selected::canonical_folder(Path::new(request.source_path.trim()), "source")?;
+    let options_json = serde_json::to_string(&request)
+        .map_err(|error| format!("cannot serialize task options: {error}"))?;
+    let destination = copy_selected::resolve_destination(
+        &source,
+        request.destination_path.as_deref(),
+        request.create_subfolder,
+    )?;
+
+    let task_id = Uuid::new_v4().to_string();
+    let source_name = source
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("drive");
+    let task_name = format!("Copy {} selected photos from {source_name}", names.len());
+    database
+        .create_copy_selected_task(
+            &task_id,
+            &task_name,
+            &source.to_string_lossy(),
+            &destination.to_string_lossy(),
+            names.len() as u64,
+            &options_json,
+        )
+        .map_err(|error| error.to_string())?;
+    database
+        .append_log(
+            &task_id,
+            "info",
+            "task.created",
+            "Copy selected photos task queued",
+        )
+        .map_err(|error| error.to_string())?;
+
+    let record = database
+        .list_tasks()
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .find(|task| task.id == task_id)
+        .ok_or_else(|| "created task could not be loaded".to_owned())?;
+    let control = Arc::new(TaskControl::new(
+        engine.globally_paused.load(Ordering::SeqCst),
+        TaskRuntime {
+            record: record.clone(),
+            archive_path: None,
+            session_uri: None,
+        },
+    ));
+    engine
+        .controls
+        .write()
+        .await
+        .insert(task_id.clone(), control.clone());
+
+    tauri::async_runtime::spawn(run_copy_selected_workflow(
+        app,
+        task_id,
+        control,
+        CopySelectedWorkflowRequest {
+            source,
+            destination,
+            names,
+            options: request,
         },
         engine.pool.clone(),
     ));
@@ -1593,6 +1675,29 @@ async fn recover_task(app: &AppHandle, task: RecoverableTask) -> Result<(), Stri
                 app, task_id, control, request, pool,
             ));
         }
+        "copy_selected" => {
+            // Files that were already copied are recognised by their size, so
+            // recovery simply runs the whole workflow again.
+            let options = serde_json::from_str::<StartCopySelectedRequest>(&task.options_json)
+                .map_err(|error| format!("recovered copy task has invalid options: {error}"))?;
+            let source = copy_selected::canonical_folder(Path::new(&record.source_path), "source")?;
+            let destination = record
+                .destination_path
+                .as_deref()
+                .map(PathBuf::from)
+                .ok_or_else(|| "recovered copy task has no destination folder".to_owned())?;
+            let request = CopySelectedWorkflowRequest {
+                source,
+                destination,
+                names: copy_selected::parse_names(&options.names_text)?,
+                options,
+            };
+            let task_id = record.id.clone();
+            let app = app.clone();
+            tauri::async_runtime::spawn(run_copy_selected_workflow(
+                app, task_id, control, request, pool,
+            ));
+        }
         _ => {
             return Err(format!(
                 "unsupported recoverable task type: {}",
@@ -1604,6 +1709,11 @@ async fn recover_task(app: &AppHandle, task: RecoverableTask) -> Result<(), Stri
 }
 
 fn infer_recovery_stage(task: &RecoverableTask) -> String {
+    if task.task_type == "copy_selected" {
+        // Copying always restarts with a new scan.
+        return "queued".to_owned();
+    }
+
     if task.record.stage == "completed" {
         return match task.task_type.as_str() {
             "compress_upload" if task.record.drive_file_id.is_some() => "sharing".to_owned(),
@@ -1658,6 +1768,13 @@ struct DownloadWorkflowRequest {
     verify_download_artifact: bool,
 }
 
+struct CopySelectedWorkflowRequest {
+    source: PathBuf,
+    destination: PathBuf,
+    names: Vec<String>,
+    options: StartCopySelectedRequest,
+}
+
 struct WatchWorkflowRequest {
     watcher_id: String,
     source_path: PathBuf,
@@ -1690,6 +1807,9 @@ async fn run_cancellable(
 }
 
 async fn stop_cancelled_task(app: &AppHandle, task_id: &str, control: &Arc<TaskControl>) {
+    if let Some(partial) = control.in_flight_copy.interrupted().await {
+        remove_file_with_retry(&partial).await;
+    }
     let (stopped, remove_partial, partial_archive) = match control.runtime.lock() {
         // The worker may already have reached a terminal state while the
         // stop request was in flight; never overwrite that outcome.
@@ -2056,6 +2176,221 @@ async fn run_download_workflow_steps(
             fail_task(&app, &task_id, &control, error.message());
         }
     }
+}
+
+async fn run_copy_selected_workflow(
+    app: AppHandle,
+    task_id: String,
+    control: Arc<TaskControl>,
+    request: CopySelectedWorkflowRequest,
+    pool: Arc<WorkerPool>,
+) {
+    run_cancellable(
+        app.clone(),
+        task_id.clone(),
+        control.clone(),
+        run_copy_selected_workflow_steps(app, task_id, control, request, pool),
+    )
+    .await;
+}
+
+async fn run_copy_selected_workflow_steps(
+    app: AppHandle,
+    task_id: String,
+    control: Arc<TaskControl>,
+    request: CopySelectedWorkflowRequest,
+    pool: Arc<WorkerPool>,
+) {
+    let permit = match wait_for_worker(&app, &task_id, &control, &pool).await {
+        Ok(permit) => permit,
+        Err(error) => {
+            remove_control_if_same(&app, &task_id, &control).await;
+            fail_task(&app, &task_id, &control, &error);
+            return;
+        }
+    };
+    let result = execute_copy_selected_workflow(&app, &task_id, &control, &request).await;
+    drop(permit);
+    remove_control_if_same(&app, &task_id, &control).await;
+    match result {
+        Ok(()) => notify_task_success(&app, &control),
+        Err(error) => {
+            if request.options.create_subfolder {
+                // Succeeds only while the folder FileForge created is empty.
+                let _ = tokio::fs::remove_dir(&request.destination).await;
+            }
+            fail_task(&app, &task_id, &control, &error);
+        }
+    }
+}
+
+async fn execute_copy_selected_workflow(
+    app: &AppHandle,
+    task_id: &str,
+    control: &Arc<TaskControl>,
+    request: &CopySelectedWorkflowRequest,
+) -> Result<(), String> {
+    let database = app.state::<Database>();
+    set_stage(app, control, "running", "scanning", 0.0)?;
+    database
+        .append_log(
+            task_id,
+            "info",
+            "copy.scan_started",
+            "Scanning the source folder for the selected names",
+        )
+        .map_err(|error| error.to_string())?;
+
+    // Output folders of earlier tasks hold copies of the same photos, so
+    // scanning them would copy every photo twice.
+    let mut excluded: Vec<PathBuf> = database
+        .list_tasks()
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|task| task.kind == "copy-selected")
+        .filter_map(|task| task.destination_path.map(PathBuf::from))
+        .filter(|path| copy_selected::is_default_output_folder(path))
+        .collect();
+    excluded.push(request.destination.clone());
+    let source = request.source.clone();
+    let include_subfolders = request.options.include_subfolders;
+    let scan = tokio::task::spawn_blocking(move || {
+        copy_selected::scan_source(&source, &excluded, include_subfolders)
+    })
+    .await
+    .map_err(|error| format!("folder scan failed: {error}"))??;
+    if scan.unreadable > 0 {
+        let _ = database.append_log(
+            task_id,
+            "warn",
+            "copy.scan_incomplete",
+            &format!(
+                "{} items could not be read and were skipped",
+                scan.unreadable
+            ),
+        );
+    }
+
+    let selection = copy_selected::select_files(&request.names, &scan, request.options.file_filter);
+    {
+        let mut runtime = control.runtime.lock().map_err(|_| "task lock poisoned")?;
+        runtime.record.files_detected = Some(request.names.len() as u64);
+        runtime.record.files_uploaded = Some(0);
+        runtime.record.files_failed = Some(selection.missing.len() as u64);
+    }
+    if !selection.missing.is_empty() {
+        let context = serde_json::json!({ "names": selection.missing }).to_string();
+        database
+            .append_log_with_context(
+                task_id,
+                "warn",
+                "copy.missing_names",
+                &copy_selected::describe_missing(&selection.missing, request.names.len()),
+                Some(&context),
+            )
+            .map_err(|error| error.to_string())?;
+    }
+    if selection.matched.is_empty() {
+        return Err("No matching files found".to_owned());
+    }
+
+    tokio::fs::create_dir_all(&request.destination)
+        .await
+        .map_err(|error| format!("cannot create destination folder: {error}"))?;
+    let matched = selection.matched;
+    let matched_names = matched.len();
+    let mut remaining_files: Vec<usize> = matched.iter().map(Vec::len).collect();
+    let destination = request.destination.clone();
+    let plan =
+        tokio::task::spawn_blocking(move || copy_selected::plan_copies(&matched, &destination))
+            .await
+            .map_err(|error| format!("copy planning failed: {error}"))??;
+    let bytes_total: u64 = plan.iter().map(|file| file.bytes).sum();
+    let mut bytes_processed: u64 = 0;
+    let mut names_copied: u64 = 0;
+    for file in plan.iter().filter(|file| file.done) {
+        bytes_processed += file.bytes;
+        remaining_files[file.name_index] -= 1;
+        names_copied += u64::from(remaining_files[file.name_index] == 0);
+    }
+    ensure_copy_space(&request.destination, bytes_total - bytes_processed)?;
+
+    control.gate.wait().await;
+    let bytes_already_copied = bytes_processed;
+    let update_progress = |processed: u64, copied: u64, active: Duration| {
+        let mut runtime = control.runtime.lock().map_err(|_| "task lock poisoned")?;
+        let speed = (processed - bytes_already_copied) as f64 / active.as_secs_f64().max(0.001);
+        runtime.record.stage = "copying".to_owned();
+        runtime.record.bytes_processed = processed;
+        runtime.record.bytes_total = bytes_total;
+        runtime.record.progress = if bytes_total == 0 {
+            0.0
+        } else {
+            processed as f64 / bytes_total as f64 * 99.0
+        };
+        runtime.record.files_uploaded = Some(copied);
+        let moving = speed > 0.0;
+        runtime.record.speed_bytes_per_second = moving.then_some(speed);
+        runtime.record.eta_seconds =
+            moving.then(|| ((bytes_total - processed) as f64 / speed).ceil() as u64);
+        Ok::<(), String>(())
+    };
+    update_progress(bytes_processed, names_copied, Duration::ZERO)?;
+    publish(app, &control.runtime)?;
+    let pending = plan.iter().filter(|file| !file.done).count();
+    database
+        .append_log(
+            task_id,
+            "info",
+            "copy.started",
+            &format!(
+                "Copying {pending} files; {} were already copied",
+                plan.len() - pending
+            ),
+        )
+        .map_err(|error| error.to_string())?;
+
+    // Time spent paused between files is not counted in the copy speed.
+    let mut active = Duration::ZERO;
+    let mut last_published = Instant::now();
+    for file in plan.iter().filter(|file| !file.done) {
+        control.gate.wait().await;
+        let started = Instant::now();
+        control.in_flight_copy.copy(task_id, file).await?;
+        active += started.elapsed();
+        bytes_processed += file.bytes;
+        remaining_files[file.name_index] -= 1;
+        names_copied += u64::from(remaining_files[file.name_index] == 0);
+        update_progress(bytes_processed, names_copied, active)?;
+        if last_published.elapsed() >= COPY_PROGRESS_INTERVAL {
+            publish(app, &control.runtime)?;
+            last_published = Instant::now();
+        }
+    }
+    // A pause requested during the last file still holds the completion.
+    control.gate.wait().await;
+
+    {
+        let mut runtime = control.runtime.lock().map_err(|_| "task lock poisoned")?;
+        runtime.record.status = "completed".to_owned();
+        runtime.record.stage = "completed".to_owned();
+        runtime.record.progress = 100.0;
+        runtime.record.speed_bytes_per_second = None;
+        runtime.record.eta_seconds = Some(0);
+        runtime.record.error_message = None;
+    }
+    publish(app, &control.runtime)?;
+    let _ = database.append_log(
+        task_id,
+        "info",
+        "task.completed",
+        &format!(
+            "Copied {matched_names} of {} selected photos ({} files)",
+            request.names.len(),
+            plan.len()
+        ),
+    );
+    Ok(())
 }
 
 async fn run_watch_upload_workflow(
@@ -2753,7 +3088,19 @@ fn ensure_extraction_space(destination: &Path, uncompressed_bytes: u64) -> Resul
     Ok(())
 }
 
-fn unique_destination_path(parent: &Path, base_name: &str) -> PathBuf {
+fn ensure_copy_space(destination: &Path, copy_bytes: u64) -> Result<(), String> {
+    let free = fs2::available_space(destination)
+        .map_err(|error| format!("cannot inspect destination disk space: {error}"))?;
+    let required = copy_bytes.saturating_add(TEMP_SPACE_SAFETY_BYTES);
+    if free < required {
+        return Err(format!(
+            "insufficient disk space in the destination: {free} bytes available, {required} required"
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn unique_destination_path(parent: &Path, base_name: &str) -> PathBuf {
     let initial = parent.join(base_name);
     if !initial.exists() {
         return initial;
@@ -3005,6 +3352,13 @@ mod tests {
         let mut completed_download = download;
         completed_download.record.stage = "completed".to_owned();
         assert_eq!(infer_recovery_stage(&completed_download), "opening");
+
+        let mut copy = upload;
+        copy.task_type = "copy_selected".to_owned();
+        for stage in ["scanning", "copying", "failed", "completed"] {
+            copy.record.stage = stage.to_owned();
+            assert_eq!(infer_recovery_stage(&copy), "queued");
+        }
     }
 
     #[test]
