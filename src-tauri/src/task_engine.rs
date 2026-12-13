@@ -920,7 +920,10 @@ pub struct TempCleanupResult {
 
 #[tauri::command]
 pub async fn get_temp_storage_usage(app: AppHandle) -> Result<TempStorageUsage, String> {
-    let cache_dir = app.path().app_cache_dir().map_err(|error| error.to_string())?;
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|error| error.to_string())?;
     let mut usage = TempStorageUsage::default();
     for (_, metadata) in list_managed_cache_files(&cache_dir).await {
         usage.files += 1;
@@ -934,7 +937,10 @@ pub async fn clear_temp_archives(
     app: AppHandle,
     engine: State<'_, TaskEngine>,
 ) -> Result<TempCleanupResult, String> {
-    let cache_dir = app.path().app_cache_dir().map_err(|error| error.to_string())?;
+    let cache_dir = app
+        .path()
+        .app_cache_dir()
+        .map_err(|error| error.to_string())?;
     // Holding the controls lock for the whole sweep keeps new or recovered
     // tasks from starting to write an archive while it is being removed.
     let controls = engine.controls.read().await;
@@ -1725,9 +1731,12 @@ async fn stop_cancelled_task(app: &AppHandle, task_id: &str, control: &Arc<TaskC
             let _ = persist(app, &control.runtime);
         } else {
             let _ = publish(app, &control.runtime);
-            let _ = app
-                .state::<Database>()
-                .append_log(task_id, "info", "task.stopped", "Task stopped by user");
+            let _ = app.state::<Database>().append_log(
+                task_id,
+                "info",
+                "task.stopped",
+                "Task stopped by user",
+            );
         }
     }
     remove_control_if_same(app, task_id, control).await;
@@ -3070,7 +3079,12 @@ mod tests {
         ));
         assert!(!is_within_cache_dirs(
             cache.path(),
-            &cache.path().join("archives").join("..").join("other").join("user.zip")
+            &cache
+                .path()
+                .join("archives")
+                .join("..")
+                .join("other")
+                .join("user.zip")
         ));
     }
 

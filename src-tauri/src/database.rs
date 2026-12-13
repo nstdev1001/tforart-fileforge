@@ -793,10 +793,7 @@ impl Database {
         let mut connection = self.lock()?;
         let transaction = connection.transaction()?;
         let status_first = expected_statuses.first().copied().unwrap_or_default();
-        let status_second = expected_statuses
-            .get(1)
-            .copied()
-            .unwrap_or(status_first);
+        let status_second = expected_statuses.get(1).copied().unwrap_or(status_first);
         let changed = transaction.execute(
             "UPDATE tasks SET status = 'queued', error_message = NULL,
                     speed_bytes_per_second = NULL, eta_seconds = NULL,
@@ -1310,7 +1307,10 @@ mod tests {
                 .as_deref(),
             Some("C:\\cache\\failed.zip")
         );
-        assert!(database.list_task_logs("failed-task").expect("logs").is_empty());
+        assert!(database
+            .list_task_logs("failed-task")
+            .expect("logs")
+            .is_empty());
         assert!(matches!(
             database.delete_inactive_task("running-task"),
             Err(DatabaseError::TaskNotDeletable(_))
@@ -1873,7 +1873,10 @@ mod tests {
         {
             let connection = database.connection().expect("connection");
             connection
-                .execute("UPDATE tasks SET status = 'stopped' WHERE id = 'task-stop'", [])
+                .execute(
+                    "UPDATE tasks SET status = 'stopped' WHERE id = 'task-stop'",
+                    [],
+                )
                 .expect("mark stopped again");
         }
         assert_eq!(
