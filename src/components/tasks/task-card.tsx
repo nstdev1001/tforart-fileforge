@@ -169,6 +169,7 @@ export function TaskCard({ task }: { task: Task }) {
   const isCopySelected = task.kind === "copy-selected";
   const hasLocalDestination = task.kind === "download-extract" || isCopySelected;
   const missingNames = isCopySelected ? task.filesFailed ?? 0 : 0;
+  const showOpenCopyFolder = isCopySelected && task.status === "completed" && Boolean(task.destinationPath);
   const displaySourcePath = stripVerbatimPrefix(task.sourcePath);
   const phases = task.kind === "compress-upload" ? compressUploadPhases(task, t) : null;
   const trackedFolderName = isWatcherAggregate ? folderNameFromPath(task.sourcePath) : undefined;
@@ -521,23 +522,19 @@ export function TaskCard({ task }: { task: Task }) {
               </Button>
             </div>
           ) : null}
-          {isCopySelected && (missingNames > 0 || (task.status === "completed" && task.destinationPath)) ? (
-            <div className="mt-3 flex justify-end gap-2 border-t border-border/60 pt-3">
+          {(canTogglePause || canStop || canRetry || missingNames > 0 || showOpenCopyFolder) ? (
+            <div className="mt-3 flex flex-wrap justify-end gap-2 border-t border-border/60 pt-3">
               {missingNames > 0 ? (
                 <Button variant="outline" size="sm" className="h-7" onClick={copyMissingNames}>
                   {missingCopied ? <Check className="size-3" /> : <Copy className="size-3" />}
                   {missingCopied ? t.taskCard.copied : t.taskCard.copyMissingNames}
                 </Button>
               ) : null}
-              {task.status === "completed" && task.destinationPath ? (
+              {showOpenCopyFolder ? (
                 <Button variant="outline" size="sm" className="h-7" disabled={controlBusy} onClick={openDestinationFolder}>
                   <FolderOpen className="size-3" /> {t.taskCard.openFolder}
                 </Button>
               ) : null}
-            </div>
-          ) : null}
-          {(canTogglePause || canStop || canRetry) ? (
-            <div className="mt-3 flex justify-end gap-2 border-t border-border/60 pt-3">
               {canTogglePause ? (
                 <Button variant="outline" size="sm" className="h-7" disabled={controlBusy} onClick={togglePause}>
                   {task.status === "paused" ? <Play className="size-3" /> : <Pause className="size-3" />}
