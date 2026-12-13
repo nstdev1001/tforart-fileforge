@@ -2692,6 +2692,9 @@ fn persist(app: &AppHandle, runtime: &Arc<StdMutex<TaskRuntime>>) -> Result<Task
             resumable_session_uri: runtime.session_uri.as_deref(),
             drive_file_id: record.drive_file_id.as_deref(),
             drive_web_view_link: record.drive_web_view_link.as_deref(),
+            files_detected: record.files_detected,
+            files_uploaded: record.files_uploaded,
+            files_failed: record.files_failed,
         })
         .map_err(|error| error.to_string())?;
     Ok(record)
@@ -2962,6 +2965,9 @@ mod tests {
             error_message: Some("offline".to_owned()),
             drive_file_id: None,
             drive_web_view_link: None,
+            files_detected: None,
+            files_uploaded: None,
+            files_failed: None,
             created_at: "2026-01-01T00:00:00.000Z".to_owned(),
             updated_at: "2026-01-01T00:00:00.000Z".to_owned(),
         };
