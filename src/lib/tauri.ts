@@ -39,7 +39,6 @@ export interface StartCopySelectedRequest {
   /** Omitted: a `<source name> - selected` folder inside the source folder. */
   destinationPath?: string;
   createSubfolder: boolean;
-  includeSubfolders: boolean;
   fileFilter: CopyFileFilter;
 }
 

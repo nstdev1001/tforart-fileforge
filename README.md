@@ -151,11 +151,11 @@ Resumable sessions and progress are persisted for recovery. Transient network fa
 ## Copy selected photos
 
 1. Open **Copy selected photos** and choose the folder with the original photos.
-2. Paste the names exported by Tforart Review, or load them with **Open .txt**. Names can be separated by new lines, commas, semicolons, or spaces; extensions are ignored and duplicates are removed.
+2. Paste the names exported by Tforart Review, or load them with **Open .txt**. Names can be separated by new lines, commas, semicolons, or spaces; extensions are ignored and duplicates are removed. The form blocks the start button for names with special characters and for names that look joined together, such as `NST01279NST01280`.
 3. Keep the default destination, a new `<folder name> - selected` folder inside the source folder (for example `Đà Lạt 2027 - selected` inside `Đà Lạt 2027`), or browse to another one. Choose whether to copy RAW files only, RAW files with XMP sidecars, or every file with a matching name.
 4. The Task Card shows copied photos, the number of missing names, and, on completion, **Open folder** and **Copy missing names**. A run with missing names still completes; it fails only when nothing matches.
 
-The source folder is only read. Each file is copied to a `.part` file and renamed when complete, so a stopped or interrupted task can be retried without recopying finished files: a destination file with the same name and size counts as copied, and one with a different size is kept while the new file gets a numeric suffix. Pausing takes effect after the current file. `- selected` folders made by earlier tasks are skipped when subfolders are included.
+Subfolders are always searched, and matches are copied flat into the destination. The source folder is only read. Each file is copied to a `.part` file and renamed when complete, so a stopped or interrupted task can be retried without recopying finished files: a destination file with the same name and size counts as copied, and one with a different size is kept while the new file gets a numeric suffix. Pausing takes effect after the current file. Folders named `<parent folder> - selected` are treated as earlier output and are not searched.
 
 ## Worker pool and recovery
 

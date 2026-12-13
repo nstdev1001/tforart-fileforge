@@ -44,8 +44,6 @@ pub struct StartCopySelectedRequest {
     #[serde(default = "enabled")]
     pub create_subfolder: bool,
     #[serde(default)]
-    pub include_subfolders: bool,
-    #[serde(default)]
     pub file_filter: FileFilter,
 }
 
@@ -147,7 +145,7 @@ fn default_folder_name(parent: &Path) -> String {
 }
 
 /// Whether a folder has the name FileForge gives to its own output folders.
-pub fn is_default_output_folder(path: &Path) -> bool {
+fn is_default_output_folder(path: &Path) -> bool {
     let (Some(name), Some(parent)) = (path.file_name(), path.parent()) else {
         return false;
     };
@@ -167,25 +165,20 @@ pub struct ScanResult {
     pub unreadable: usize,
 }
 
-/// Indexes the source folder once by lowercase stem. `excluded` lists folders
-/// that hold copies, such as the destination, and must not be scanned.
-pub fn scan_source(
-    source: &Path,
-    excluded: &[PathBuf],
-    include_subfolders: bool,
-) -> Result<ScanResult, String> {
+/// Indexes the source folder and its subfolders once by lowercase stem. The
+/// destination and the output folders of earlier tasks hold copies of the same
+/// photos, so they are not scanned.
+pub fn scan_source(source: &Path, destination: &Path) -> Result<ScanResult, String> {
     let mut result = ScanResult::default();
     let walker = WalkDir::new(source)
         .follow_links(false)
-        .max_depth(if include_subfolders { usize::MAX } else { 1 })
         .into_iter()
         .filter_entry(|entry| {
             entry.depth() == 0
                 || !(is_hidden_or_system(entry)
                     || entry.file_type().is_dir()
-                        && excluded
-                            .iter()
-                            .any(|folder| is_same_path(entry.path(), folder)))
+                        && (is_same_path(entry.path(), destination)
+                            || is_default_output_folder(entry.path())))
         });
     for entry in walker {
         let entry = match entry {
@@ -522,7 +515,7 @@ mod tests {
 
     /// Runs one complete pass and returns how many files were really copied.
     async fn copy_pass(source: &Path, destination: &Path, list: &[String]) -> usize {
-        let scan = scan_source(source, &[destination.to_path_buf()], true).expect("scan");
+        let scan = scan_source(source, destination).expect("scan");
         let selection = select_files(list, &scan, FileFilter::RawAndSidecar);
         std::fs::create_dir_all(destination).expect("destination");
         let plan = plan_copies(&selection.matched, destination).expect("plan");
@@ -582,7 +575,6 @@ mod tests {
         let request: StartCopySelectedRequest =
             serde_json::from_str(r#"{"sourcePath":"C:\\a","namesText":"A"}"#).expect("request");
         assert!(request.create_subfolder);
-        assert!(!request.include_subfolders);
         assert_eq!(request.file_filter, FileFilter::RawAndSidecar);
         assert!(request.destination_path.is_none());
         assert_eq!(
@@ -605,7 +597,7 @@ mod tests {
         ] {
             write(&folder.path().join(name), b"x");
         }
-        let scan = scan_source(folder.path(), &[], false).expect("scan");
+        let scan = scan_source(folder.path(), &folder.path().join("out")).expect("scan");
         let requested = names(&["Nst01", "NST02", "NST03"]);
 
         let raw = select_files(&requested, &scan, FileFilter::RawOnly);
@@ -624,23 +616,24 @@ mod tests {
     }
 
     #[test]
-    fn scan_skips_the_destination_and_only_recurses_when_asked() {
+    fn scan_includes_subfolders_but_skips_folders_holding_copies() {
         let folder = tempfile::tempdir().expect("temp folder");
         let destination = folder.path().join("Selected");
         write(&folder.path().join("A.arw"), b"a");
         write(&folder.path().join("day2").join("B.arw"), b"b");
         write(&destination.join("A.arw"), b"a");
 
-        let flat = scan_source(folder.path(), &[], false).expect("flat scan");
-        assert_eq!(flat.files.len(), 1);
+        // An earlier output folder is recognised by its name alone.
+        let earlier = folder.path().join("day2").join("day2 - selected (2)");
+        write(&earlier.join("B.arw"), b"b");
 
         // Windows folder names are case-insensitive.
-        let excluded = [folder.path().join("selected")];
-        let deep = scan_source(folder.path(), &excluded, true).expect("deep scan");
-        assert_eq!(deep.files["a"], [folder.path().join("A.arw")]);
-        assert_eq!(deep.files["b"].len(), 1);
+        let scan = scan_source(folder.path(), &folder.path().join("selected")).expect("scan");
+        assert_eq!(scan.files["a"], [folder.path().join("A.arw")]);
+        assert_eq!(scan.files["b"], [folder.path().join("day2").join("B.arw")]);
 
-        assert!(scan_source(&folder.path().join("missing"), &[], true).is_err());
+        let missing = folder.path().join("missing");
+        assert!(scan_source(&missing, &destination).is_err());
     }
 
     #[cfg(windows)]
@@ -659,7 +652,7 @@ mod tests {
         }
         write(&folder.path().join("V.arw"), b"x");
 
-        let scan = scan_source(folder.path(), &[], true).expect("scan");
+        let scan = scan_source(folder.path(), &folder.path().join("out")).expect("scan");
         assert_eq!(scan.files.keys().collect::<Vec<_>>(), ["v"]);
     }
 
