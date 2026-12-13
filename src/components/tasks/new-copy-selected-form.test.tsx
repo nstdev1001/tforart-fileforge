@@ -95,7 +95,6 @@ describe("NewCopySelectedForm", () => {
       namesText: "NST01279 NST01280",
       destinationPath: undefined,
       createSubfolder: true,
-      includeSubfolders: false,
       fileFilter: "raw_and_sidecar",
     });
     expect(useAppStore.getState().tasks).toEqual([queuedTask]);
@@ -119,7 +118,6 @@ describe("NewCopySelectedForm", () => {
     await waitFor(() => expect(destination).toHaveValue("E:\\Out\\Out - selected"));
     await user.click(screen.getByRole("checkbox", { name: /Create a new subfolder/ }));
     expect(destination).toHaveValue("E:\\Out");
-    await user.click(screen.getByRole("checkbox", { name: "Include subfolders" }));
     await user.selectOptions(screen.getByLabelText("Files to copy"), "all_matching");
     await user.click(submitButton());
 
@@ -128,7 +126,6 @@ describe("NewCopySelectedForm", () => {
       namesText: "NST01279",
       destinationPath: "E:\\Out",
       createSubfolder: false,
-      includeSubfolders: true,
       fileFilter: "all_matching",
     }));
   });

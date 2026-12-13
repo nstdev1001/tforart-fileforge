@@ -2241,24 +2241,12 @@ async fn execute_copy_selected_workflow(
         )
         .map_err(|error| error.to_string())?;
 
-    // Output folders of earlier tasks hold copies of the same photos, so
-    // scanning them would copy every photo twice.
-    let mut excluded: Vec<PathBuf> = database
-        .list_tasks()
-        .map_err(|error| error.to_string())?
-        .into_iter()
-        .filter(|task| task.kind == "copy-selected")
-        .filter_map(|task| task.destination_path.map(PathBuf::from))
-        .filter(|path| copy_selected::is_default_output_folder(path))
-        .collect();
-    excluded.push(request.destination.clone());
     let source = request.source.clone();
-    let include_subfolders = request.options.include_subfolders;
-    let scan = tokio::task::spawn_blocking(move || {
-        copy_selected::scan_source(&source, &excluded, include_subfolders)
-    })
-    .await
-    .map_err(|error| format!("folder scan failed: {error}"))??;
+    let destination = request.destination.clone();
+    let scan =
+        tokio::task::spawn_blocking(move || copy_selected::scan_source(&source, &destination))
+            .await
+            .map_err(|error| format!("folder scan failed: {error}"))??;
     if scan.unreadable > 0 {
         let _ = database.append_log(
             task_id,

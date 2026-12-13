@@ -19,7 +19,6 @@ export interface CopySelectedFormValues {
   /** Empty: a `<source name> - selected` folder inside the source folder. */
   destinationPath: string;
   createSubfolder: boolean;
-  includeSubfolders: boolean;
   fileFilter: CopyFileFilter;
 }
 
@@ -28,7 +27,6 @@ const emptyValues: CopySelectedFormValues = {
   namesText: "",
   destinationPath: "",
   createSubfolder: true,
-  includeSubfolders: false,
   fileFilter: "raw_and_sidecar",
 };
 
@@ -74,7 +72,6 @@ export function NewCopySelectedForm({ onClose, initialValues }: NewCopySelectedF
         }),
         destinationPath: z.string(),
         createSubfolder: z.boolean(),
-        includeSubfolders: z.boolean(),
         fileFilter: z.enum(["raw_only", "raw_and_sidecar", "all_matching"]),
       }),
     [t],
@@ -192,10 +189,6 @@ export function NewCopySelectedForm({ onClose, initialValues }: NewCopySelectedF
               <option value="raw_only">{t.copySelectedForm.filterRawOnly}</option>
               <option value="all_matching">{t.copySelectedForm.filterAllMatching}</option>
             </select>
-          </label>
-          <label className="flex h-10 items-center gap-2 rounded-xl border border-border bg-field px-3.5 text-xs font-medium">
-            <input type="checkbox" className="size-4 accent-brand" {...register("includeSubfolders")} />
-            {t.copySelectedForm.includeSubfolders}
           </label>
         </section>
       </PanelFlow>
