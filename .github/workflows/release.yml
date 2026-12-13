@@ -49,6 +49,16 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Tforart FileForge ${{ github.ref_name }}"
-          releaseBody: "Xem các thay đổi trong lịch sử commit."
+          # Also shown as plain text in the in-app update dialog, so no Markdown syntax.
+          # tauri-action replaces __VERSION__ with the app version.
+          releaseBody: |
+            📦 Tệp đính kèm
+            • Tforart.FileForge___VERSION___x64-setup.exe (khuyên dùng): bộ cài cho Windows 10/11 64-bit.
+            • .exe.sig: chữ ký số để kiểm tra tính toàn vẹn, không cần tải.
+            • latest.json: thông tin cho tính năng tự động cập nhật, không cần tải.
+
+            💡 Cài đặt & cập nhật
+            • Cài mới: tải file .exe bên dưới rồi chạy.
+            • Đang dùng bản cũ: mở ứng dụng → Cài đặt → Kiểm tra cập nhật.
           releaseDraft: false
           prerelease: false
