@@ -12,6 +12,7 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 export type TaskKind =
   | "compress-upload"
   | "download-extract"
+  | "copy-selected"
   | "watch-upload"
   | "watcher";
 export type TaskStage =
@@ -24,6 +25,8 @@ export type TaskStage =
   | "inspecting"
   | "extracting"
   | "opening"
+  | "scanning"
+  | "copying"
   | "stopped"
   | "completed"
   | "failed";
@@ -46,6 +49,7 @@ export interface Task {
   driveFileId?: string;
   driveFolderName?: string;
   driveWebViewLink?: string;
+  /** Watchers count files. Copy-selected tasks count names: requested, copied, missing. */
   filesDetected?: number;
   filesUploading?: number;
   filesUploaded?: number;
@@ -114,6 +118,8 @@ export const taskStageLabel: Record<TaskStage, string> = {
   inspecting: "Validating ZIP",
   extracting: "Extracting",
   opening: "Opening folder",
+  scanning: "Scanning",
+  copying: "Copying",
   stopped: "Stopped",
   completed: "Complete",
   failed: "Failed",
