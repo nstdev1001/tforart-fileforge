@@ -38,6 +38,7 @@ Implemented:
 - Configurable close-to-tray behavior, hidden `--background` startup, and Windows auto-start integration.
 - Native desktop notifications for successful and failed tasks, completed/error watchers, plus a Settings test action.
 - Shared upload/download bandwidth modes: regulated defaults of 10/25 Mbps or unrestricted maximum throughput.
+- Copy-selected-photos workflow: matches a pasted or imported name list against a source folder, copies the RAW files and XMP sidecars into a new folder, and reports the names without a match.
 
 ## Requirements
 
@@ -61,6 +62,7 @@ npm run tauri:dev
 ./scripts/verify-phase6.ps1
 ./scripts/verify-phase7.ps1
 ./scripts/verify-phase8.ps1
+./scripts/verify-phase9.ps1
 ```
 
 `npm run dev` runs the browser UI only. Native folder picking, disk-space inspection, and SQLite health are available when running `npm run tauri:dev`.
@@ -96,8 +98,10 @@ The Tauri npm commands use `scripts/run-tauri.ps1`, which locates Cargo in the s
 │   ├── migrations/0005_desktop_experience.sql # Phase 7 desktop preferences
 │   ├── migrations/0006_bandwidth_mode.sql # bandwidth mode preference
 │   ├── migrations/0007_watcher_drive_folder_name.sql # watcher Drive folder labels
+│   ├── migrations/0011_copy_selected_task.sql # copy_selected task type and counters
 │   ├── src/bandwidth.rs              # shared upload/download rate limiter
 │   ├── src/commands.rs               # folder picker, disk space, DB health
+│   ├── src/copy_selected.rs          # name parsing, folder scan, and safe file copies
 │   ├── src/database.rs               # connection, pragmas, migrations
 │   ├── src/desktop.rs                # tray, auto-start, background mode, notifications
 │   ├── src/google/                    # OAuth, keyring, and Drive API client
@@ -143,6 +147,15 @@ Resumable sessions and progress are persisted for recovery. Transient network fa
 3. Choose a local destination. **Create a new subfolder** is enabled by default to prevent accidental overwrites; duplicate names receive a numeric suffix.
 4. FileForge validates Drive metadata and download permission before creating the task, downloads with byte-range recovery, and rejects ZIP entries containing absolute or parent-traversal paths.
 5. After extraction, the temporary ZIP is deleted and the result folder opens in Windows Explorer. Failed tasks keep the downloaded ZIP for diagnostics.
+
+## Copy selected photos
+
+1. Open **Copy selected photos** and choose the folder with the original photos.
+2. Paste the names exported by Tforart Review, or load them with **Open .txt**. Names can be separated by new lines, commas, semicolons, or spaces; extensions are ignored and duplicates are removed.
+3. Keep the default destination, a new `Selected` folder inside the source folder, or browse to another one. Choose whether to copy RAW files only, RAW files with XMP sidecars, or every file with a matching name.
+4. The Task Card shows copied photos, the number of missing names, and, on completion, **Open folder** and **Copy missing names**. A run with missing names still completes; it fails only when nothing matches.
+
+The source folder is only read. Each file is copied to a `.part` file and renamed when complete, so a stopped or interrupted task can be retried without recopying finished files: a destination file with the same name and size counts as copied, and one with a different size is kept while the new file gets a numeric suffix. Pausing takes effect after the current file. `Selected` folders made by earlier tasks are skipped when subfolders are included.
 
 ## Worker pool and recovery
 
