@@ -1,7 +1,7 @@
 import { ArrowRight, ArrowUpRight, Download } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import HeroVideo from "../_components/HeroVideo";
+import TaskDemo from "../_components/TaskDemo";
 import { localizePath } from "../_i18n/config";
 import { dictionaries } from "../_i18n/dictionaries";
 import { pageMetadata, resolveLang, type LangProps } from "../_i18n/server";
@@ -34,21 +34,17 @@ export default async function HomePage({ params }: LangProps) {
         </div>
       </div>
 
-      <div className="mt-20 grid gap-5 md:mt-28 md:grid-cols-2">
-        <div className="liquid-glass overflow-hidden rounded-3xl p-6 sm:p-10 md:col-span-2">
-          <div className="max-w-xl">
-            <h2 className="display text-3xl sm:text-5xl">{first[0]}</h2>
-            <p className="mt-3 text-lg text-ink/70">{first[1]}</p>
-          </div>
-          {/* On phones the card keeps a readable size and runs off the right edge */}
-          <Image
-            src="/screenshots/task-card.webp"
-            alt={t.cardAlt}
-            width={950}
-            height={151}
-            className="mt-8 h-auto w-[640px] max-w-none rounded-2xl shadow-[0_20px_40px_-20px_rgba(14,42,32,0.4)] sm:w-full sm:max-w-full"
-          />
+      <section className="mt-24 grid items-center gap-8 md:mt-32 lg:grid-cols-12">
+        <div className="lg:col-span-4">
+          <h2 className="display text-3xl sm:text-5xl">{first[0]}</h2>
+          <p className="mt-4 text-lg leading-relaxed text-ink/70">{first[1]}</p>
         </div>
+        <div className="min-w-0 lg:col-span-8">
+          <TaskDemo t={t.demo} lang={lang} />
+        </div>
+      </section>
+
+      <div className="mt-16 grid gap-5 md:mt-20 md:grid-cols-2">
         {others.map(([title, text]) => (
           <div key={title} className="liquid-glass rounded-3xl p-6 sm:p-10">
             <h2 className="display text-3xl sm:text-4xl">{title}</h2>
@@ -58,17 +54,17 @@ export default async function HomePage({ params }: LangProps) {
       </div>
 
       <section className="mt-24 md:mt-32">
-        <h2 className="text-lg font-medium text-ink/60">{t.jobsTitle}</h2>
-        <ul className="mt-5 border-t border-ink/15">
+        <h2 className="display text-3xl sm:text-4xl">{t.jobsTitle}</h2>
+        <ul className="mt-8 border-t border-ink/15">
           {features.items.map((item) => (
             <li key={item.id} className="border-b border-ink/15">
               <Link
                 href={`${localizePath("/features", lang)}#${item.id}`}
-                className="group grid items-center gap-2 py-6 transition-colors hover:text-jade md:grid-cols-12 md:gap-8 md:py-8"
+                className="group grid items-center gap-2 py-5 transition-colors hover:text-jade md:grid-cols-12 md:gap-8 md:py-6"
               >
-                <span className="display text-3xl sm:text-5xl md:col-span-7">{item.title}</span>
-                <span className="leading-relaxed text-ink/65 md:col-span-4">{item.text}</span>
-                <ArrowUpRight className="hidden size-8 justify-self-end text-ink/30 transition-transform group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-jade md:block" />
+                <span className="text-xl font-bold tracking-tight sm:text-2xl md:col-span-5">{item.title}</span>
+                <span className="leading-relaxed text-ink/65 md:col-span-6">{item.text}</span>
+                <ArrowUpRight className="hidden size-6 justify-self-end text-ink/30 transition-transform group-hover:translate-x-1 group-hover:-translate-y-1 group-hover:text-jade md:block" />
               </Link>
             </li>
           ))}

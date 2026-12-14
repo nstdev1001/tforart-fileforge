@@ -13,6 +13,7 @@ export default function Header({ lang, nav }: { lang: Language; nav: Dictionary[
   const current = stripLanguage(usePathname());
   const [open, setOpen] = useState(false);
   const links = [
+    { name: nav.home, path: "/" },
     { name: nav.features, path: "/features" },
     { name: nav.faq, path: "/faq" },
     { name: nav.download, path: "/download" },

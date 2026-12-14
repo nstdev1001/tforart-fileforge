@@ -9,7 +9,7 @@ export const generateMetadata = pageMetadata("features", "/features");
 
 export default async function FeaturesPage({ params }: LangProps) {
   const lang = await resolveLang(params);
-  const { features: t, home } = dictionaries[lang];
+  const { features: t, home, download } = dictionaries[lang];
 
   return (
     <div className="mx-auto max-w-7xl px-4 pt-14 pb-24 sm:px-6 md:pt-24 lg:px-8 lg:pb-32">
@@ -102,9 +102,10 @@ export default async function FeaturesPage({ params }: LangProps) {
         </div>
       </section>
 
-      <section className="mt-24 flex flex-col items-start justify-between gap-8 md:mt-32 lg:flex-row lg:items-end">
-        <h2 className="display max-w-3xl text-4xl sm:text-6xl">{t.ctaTitle}</h2>
-        <Link href={localizePath("/download", lang)} className="btn btn-primary shrink-0">
+      <section className="mt-24 flex flex-col items-center text-center md:mt-32">
+        <h2 className="display text-4xl sm:text-5xl">{t.ctaTitle}</h2>
+        <p className="mt-4 text-lg text-pretty text-ink/70">{download.subtitle}</p>
+        <Link href={localizePath("/download", lang)} className="btn btn-primary mt-8">
           <Download className="size-5" />
           {home.download}
         </Link>
