@@ -46,8 +46,10 @@ export const privacyEn: LegalDocument = {
               single-flight lock to avoid session conflicts.
             </li>
             <li>
-              <strong>Disconnect at any time:</strong> press <em>Disconnect</em> in Settings to revoke and remove the
-              tokens from your computer immediately.
+              <strong>Disconnect at any time:</strong> press <em>Disconnect</em> in Settings to remove the tokens
+              from your computer immediately. This does not revoke the access granted on Google&apos;s side. To revoke
+              it completely, remove FileForge from{" "}
+              <Out href="https://myaccount.google.com/connections">your Google Account&apos;s connected apps</Out>.
             </li>
           </ul>
         </>
@@ -118,7 +120,7 @@ export const privacyEn: LegalDocument = {
         <>
           <p>
             FileForge keeps a local SQLite database in the operating system&apos;s app data folder (
-            <code>AppData/Roaming/fileforge.db</code>). It only holds:
+            <code className="break-words">AppData/Roaming/com.tforart.fileforge/fileforge.db</code>). It only holds:
           </p>
           <ul>
             <li>The list and status of tasks (Queued, Running, Paused, Completed, Failed).</li>
@@ -126,7 +128,11 @@ export const privacyEn: LegalDocument = {
             <li>Settings such as concurrency, the 7z.exe path and the light or dark theme.</li>
             <li>Local operation logs, so you can review history and troubleshoot.</li>
           </ul>
-          <p>All of this data is yours and can be removed at any time by uninstalling the app.</p>
+          <p>
+            All of this data is yours. Uninstalling the app deletes it only if you tick the option to delete application
+            data in the uninstaller. Otherwise, you can delete the <code>com.tforart.fileforge</code> folder yourself.
+            Uninstalling does not remove your Google tokens, so disconnect before you uninstall.
+          </p>
         </>
       ),
     },

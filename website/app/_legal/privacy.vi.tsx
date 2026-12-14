@@ -48,7 +48,9 @@ export const privacyVi: LegalDocument = {
             </li>
             <li>
               <strong>Quyền ngắt kết nối tuyệt đối:</strong> Bạn có thể nhấn nút <em>Disconnect</em> trong phần Cài
-              đặt bất kỳ lúc nào để thu hồi và xóa sạch token khỏi máy tính ngay lập tức.
+              đặt bất kỳ lúc nào để xóa token khỏi máy tính ngay lập tức. Thao tác này không thu hồi quyền đã cấp phía
+              Google. Để thu hồi hoàn toàn, hãy gỡ FileForge trong{" "}
+              <Out href="https://myaccount.google.com/connections">phần ứng dụng kết nối của Tài khoản Google</Out>.
             </li>
           </ul>
         </>
@@ -125,7 +127,7 @@ export const privacyVi: LegalDocument = {
         <>
           <p>
             Trên máy tính của bạn, FileForge sử dụng một cơ sở dữ liệu SQLite cục bộ nằm trong thư mục dữ liệu ứng
-            dụng của hệ điều hành (<code>AppData/Roaming/fileforge.db</code>). Cơ sở dữ liệu này chỉ lưu giữ:
+            dụng của hệ điều hành (<code className="break-words">AppData/Roaming/com.tforart.fileforge/fileforge.db</code>). Cơ sở dữ liệu này chỉ lưu giữ:
           </p>
           <ul>
             <li>Danh sách và trạng thái các tác vụ (Queued, Running, Paused, Completed, Failed).</li>
@@ -133,7 +135,11 @@ export const privacyVi: LegalDocument = {
             <li>Cấu hình số luồng chạy đồng thời, đường dẫn 7z.exe và tùy chọn giao diện sáng/tối.</li>
             <li>Nhật ký vận hành cục bộ (log tiến trình) nhằm giúp bạn tra cứu lịch sử và khắc phục sự cố.</li>
           </ul>
-          <p>Toàn bộ dữ liệu này hoàn toàn thuộc về bạn và có thể xóa bất cứ lúc nào bằng cách gỡ bỏ ứng dụng.</p>
+          <p>
+            Toàn bộ dữ liệu này thuộc về bạn. Khi gỡ ứng dụng, dữ liệu chỉ bị xóa nếu bạn đánh dấu ô xóa dữ liệu ứng
+            dụng trong trình gỡ cài đặt. Nếu không, bạn có thể tự xóa thư mục <code>com.tforart.fileforge</code> nói
+            trên. Gỡ ứng dụng không xóa token Google, vì vậy hãy ngắt kết nối trước khi gỡ.
+          </p>
         </>
       ),
     },
