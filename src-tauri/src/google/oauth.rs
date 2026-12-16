@@ -18,7 +18,7 @@ use super::secure_store::{SecureStoreError, SecureTokenStore, StoredToken};
 
 const AUTH_URL: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
-const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
+const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive";
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(300);
 const EXPIRY_SAFETY_SECONDS: u64 = 60;
 
@@ -157,6 +157,12 @@ pub async fn valid_access_token(
         "Google Drive is not connected".to_owned(),
     ))?;
 
+    if !has_required_scope(&token.scopes) {
+        return Err(OAuthError::AuthorizationRejected(
+            "Google Drive access is outdated; disconnect and connect Google Drive again".to_owned(),
+        ));
+    }
+
     if !force_refresh && !token.is_expiring_within(EXPIRY_SAFETY_SECONDS, unix_now()?) {
         return Ok(token.access_token);
     }
@@ -201,6 +207,12 @@ async fn refresh_access_token(
     };
     store.save(&refreshed)?;
     Ok(access_token)
+}
+
+/// Tokens granted before the scope changed (for example `drive.file`) cannot
+/// read Drive files the app did not create, so they must be re-authorized.
+fn has_required_scope(scopes: &[String]) -> bool {
+    scopes.is_empty() || scopes.iter().any(|scope| scope == DRIVE_SCOPE)
 }
 
 fn map_token_exchange_error<RE>(error: RequestTokenError<RE, BasicErrorResponse>) -> OAuthError
@@ -369,6 +381,15 @@ fn unix_now() -> Result<u64, OAuthError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tokens_without_full_drive_scope_must_be_reauthorized() {
+        assert!(has_required_scope(&[]));
+        assert!(has_required_scope(&[DRIVE_SCOPE.to_owned()]));
+        assert!(!has_required_scope(&[
+            "https://www.googleapis.com/auth/drive.file".to_owned()
+        ]));
+    }
 
     #[test]
     fn callback_parser_accepts_matching_state_and_decodes_code() {
