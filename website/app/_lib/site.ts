@@ -1,3 +1,4 @@
+export const SITE_URL = "https://fileforge.tforart.vn";
 export const REPO_URL = "https://github.com/nstdev1001/tforart-fileforge";
 export const RELEASES_URL = `${REPO_URL}/releases`;
 

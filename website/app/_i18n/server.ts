@@ -16,11 +16,24 @@ export const pageMetadata =
   (page: keyof Dictionary["meta"], path: string) =>
   async ({ params }: LangProps): Promise<Metadata> => {
     const lang = await resolveLang(params);
+    const meta = dictionaries[lang].meta[page];
+    const url = localizePath(path, lang);
+    // The 2s frame of the hero video, cropped to 1200x630.
+    const image = { url: `/og/og-image.${lang}.jpg`, width: 1200, height: 630, alt: "Tforart FileForge" };
     return {
-      ...dictionaries[lang].meta[page],
+      ...meta,
       alternates: {
-        canonical: localizePath(path, lang),
+        canonical: url,
         languages: { vi: path, en: localizePath(path, "en") },
       },
+      openGraph: {
+        ...meta,
+        url,
+        type: "website",
+        siteName: "Tforart FileForge",
+        locale: lang === "vi" ? "vi_VN" : "en_US",
+        images: [image],
+      },
+      twitter: { ...meta, card: "summary_large_image", images: [image] },
     };
   };

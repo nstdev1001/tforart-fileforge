@@ -6,6 +6,7 @@ import Header from "../_components/Header";
 import { languages } from "../_i18n/config";
 import { dictionaries } from "../_i18n/dictionaries";
 import { resolveLang, type LangProps } from "../_i18n/server";
+import { SITE_URL } from "../_lib/site";
 import "../globals.css";
 
 const lexend = Lexend({ subsets: ["latin", "vietnamese"], variable: "--font-lexend" });
@@ -16,6 +17,8 @@ export function generateStaticParams() {
 }
 
 export const metadata: Metadata = {
+  // Social crawlers need absolute image URLs.
+  metadataBase: new URL(SITE_URL),
   icons: {
     icon: [
       { url: "/favicon.ico" },
