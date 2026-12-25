@@ -3,7 +3,7 @@ mod link;
 mod oauth;
 mod secure_store;
 
-use std::time::Duration;
+use std::{collections::HashMap, time::Duration};
 
 use serde::Serialize;
 use tauri::State;
@@ -95,6 +95,35 @@ impl GoogleService {
 
     pub(crate) async fn metadata(&self, file_id: String) -> Result<DriveFile, DriveError> {
         drive::get_metadata(&self.http, &self.token_store, &self.refresh_lock, file_id).await
+    }
+
+    /// Counts the files directly inside a Drive folder by name and size.
+    pub(crate) async fn folder_file_counts(
+        &self,
+        folder_id: &str,
+    ) -> Result<HashMap<(String, u64), usize>, DriveError> {
+        let mut counts = HashMap::new();
+        let mut page_token = None;
+        loop {
+            let page = drive::list_folder(
+                &self.http,
+                &self.token_store,
+                &self.refresh_lock,
+                Some(folder_id.to_owned()),
+                page_token,
+            )
+            .await?;
+            for file in page.files {
+                // Folders and native Google documents have no size.
+                if let Some(size) = file.size.and_then(|size| size.parse().ok()) {
+                    *counts.entry((file.name, size)).or_insert(0) += 1;
+                }
+            }
+            page_token = page.next_page_token;
+            if page_token.is_none() {
+                return Ok(counts);
+            }
+        }
     }
 
     pub(crate) async fn download_file(
