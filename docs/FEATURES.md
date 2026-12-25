@@ -43,7 +43,7 @@ The interface is available in English and Vietnamese.
 | Compress & upload | Zip a local folder and send it to Drive. |
 | Download & extract | Fetch a ZIP from Drive and unpack it. |
 | Copy selected photos | Copy the files that match a list of photo names. |
-| Track folder | Upload new files from a folder automatically. |
+| Track folder | Upload existing and new files from a folder automatically. |
 | Tasks | Follow and control every task. |
 | History | Read the log of each task. |
 | Settings | Google Drive, 7-Zip, language, theme, engine, desktop behaviour, updates, storage cleanup. |
@@ -139,7 +139,7 @@ Originals are never moved, changed or deleted. Names with no match are listed on
 
 ## Track folder
 
-Point FileForge at a render or export folder and new files are uploaded as they are finished. Files are uploaded **one by one, not zipped**.
+Point FileForge at a render or export folder. Files already in it are uploaded first, then new files are uploaded as they are finished. Files are uploaded **one by one, not zipped**.
 
 ![Track folder](../website/public/screenshots/track-folder.webp)
 
@@ -150,7 +150,8 @@ Point FileForge at a render or export folder and new files are uploaded as they 
 
 ```mermaid
 flowchart TD
-    A[Watching, subfolders included] --> B{New or changed matching file?}
+    S[Queue existing files, oldest first] --> A[Watching, subfolders included]
+    A --> B{New or changed matching file?}
     B -- Yes --> C[Wait until size and time stop changing]
     C --> D[Add to upload queue]
     D --> A
@@ -161,8 +162,8 @@ flowchart TD
 ```
 
 - `.tmp` and `.part` files are ignored.
-- The 30-second countdown starts only after the first stable file, so a slow export will not end the watcher early.
-- Only files created or changed while watching are picked up.
+- The 30-second countdown starts only after the first new stable file, so a slow export will not end the watcher early. Existing files do not start it; if no new file is coming, stop the watcher yourself.
+- Existing files that are already in the Drive folder with the same name and size are skipped, so starting again does not create duplicates.
 - Unfinished watchers are restored after a restart.
 
 > **Note:** when a watcher finishes, the destination Drive folder becomes readable by anyone who has its link. Use a folder that is meant to be shared.

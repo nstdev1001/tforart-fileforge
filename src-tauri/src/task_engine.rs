@@ -234,6 +234,9 @@ struct WorkerPool {
     limit: AtomicUsize,
     active: AtomicUsize,
     notify: Notify,
+    // Held by the waiter at the front of the queue. Tokio's mutex is fair, so
+    // tasks receive worker slots in the order they asked for them.
+    turn: tokio::sync::Mutex<()>,
 }
 
 impl WorkerPool {
@@ -242,6 +245,7 @@ impl WorkerPool {
             limit: AtomicUsize::new(clamp_concurrency(limit)),
             active: AtomicUsize::new(0),
             notify: Notify::new(),
+            turn: tokio::sync::Mutex::new(()),
         }
     }
 
@@ -259,6 +263,7 @@ impl WorkerPool {
     }
 
     async fn acquire(self: &Arc<Self>) -> WorkerPermit {
+        let _turn = self.turn.lock().await;
         loop {
             let notified = self.notify.notified();
             tokio::pin!(notified);
@@ -3236,6 +3241,29 @@ mod tests {
             .await
             .expect("new limit accepts one task after active tasks finish");
         drop(next);
+    }
+
+    #[tokio::test]
+    async fn worker_pool_serves_waiting_tasks_in_order() {
+        let pool = Arc::new(WorkerPool::new(1));
+        let first = pool.acquire().await;
+        let order = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut waiters = Vec::new();
+        for index in 0..20 {
+            let waiting_pool = pool.clone();
+            let order = order.clone();
+            waiters.push(tokio::spawn(async move {
+                let _permit = waiting_pool.acquire().await;
+                order.lock().expect("order").push(index);
+                tokio::task::yield_now().await;
+            }));
+            tokio::task::yield_now().await;
+        }
+        drop(first);
+        for waiter in waiters {
+            waiter.await.expect("waiter");
+        }
+        assert_eq!(*order.lock().expect("order"), (0..20).collect::<Vec<_>>());
     }
 
     #[test]

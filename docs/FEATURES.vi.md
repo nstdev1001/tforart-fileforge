@@ -45,7 +45,7 @@ Giao diện có tiếng Anh và tiếng Việt.
 | Nén & tải lên | Nén ZIP một thư mục trên máy và đưa lên Drive. |
 | Tải xuống & giải nén | Lấy file ZIP từ Drive và giải nén. |
 | Lọc ảnh đã chọn | Copy các file khớp với danh sách tên ảnh. |
-| Theo dõi thư mục | Tự động tải lên file mới trong một thư mục. |
+| Theo dõi thư mục | Tự động tải lên file có sẵn và file mới trong một thư mục. |
 | Tác vụ | Theo dõi và điều khiển từng tác vụ. |
 | Lịch sử | Đọc nhật ký của từng tác vụ. |
 | Cài đặt | Google Drive, 7-Zip, ngôn ngữ, giao diện, bộ xử lý tác vụ, hành vi desktop, cập nhật, dọn bộ nhớ đệm. |
@@ -141,7 +141,7 @@ Dành cho nhiếp ảnh gia: khách gửi lại tên những ảnh họ chọn, 
 
 ## Theo dõi thư mục
 
-Trỏ FileForge vào thư mục render hoặc export, file mới sẽ được tải lên khi ghi xong. File được tải **từng cái một, không nén**.
+Trỏ FileForge vào thư mục render hoặc export. File có sẵn được tải lên trước, sau đó file mới được tải lên khi ghi xong. File được tải **từng cái một, không nén**.
 
 ![Theo dõi thư mục](../website/public/screenshots/track-folder.webp)
 
@@ -152,7 +152,8 @@ Trỏ FileForge vào thư mục render hoặc export, file mới sẽ được t
 
 ```mermaid
 flowchart TD
-    A[Đang theo dõi, gồm thư mục con] --> B{Có file mới hoặc thay đổi khớp định dạng?}
+    S[Đưa file có sẵn vào hàng đợi, cũ trước] --> A[Đang theo dõi, gồm thư mục con]
+    A --> B{Có file mới hoặc thay đổi khớp định dạng?}
     B -- Có --> C[Chờ đến khi dung lượng và thời gian ngừng đổi]
     C --> D[Đưa vào hàng đợi tải lên]
     D --> A
@@ -163,8 +164,8 @@ flowchart TD
 ```
 
 - File `.tmp` và `.part` bị bỏ qua.
-- Đếm ngược 30 giây chỉ bắt đầu sau file ổn định đầu tiên, nên export chậm không làm việc theo dõi kết thúc sớm.
-- Chỉ lấy file được tạo hoặc thay đổi trong lúc đang theo dõi.
+- Đếm ngược 30 giây chỉ bắt đầu sau file mới ổn định đầu tiên, nên export chậm không làm việc theo dõi kết thúc sớm. File có sẵn không kích hoạt đếm ngược; nếu không còn file mới, hãy tự bấm dừng.
+- File có sẵn mà thư mục Drive đã có (cùng tên và dung lượng) được bỏ qua, nên chạy lại không tạo bản trùng.
 - Việc theo dõi chưa xong được khôi phục sau khi khởi động lại app.
 
 > **Lưu ý:** khi theo dõi hoàn tất, thư mục đích trên Drive sẽ cho phép bất kỳ ai có liên kết xem. Hãy chọn thư mục dùng để chia sẻ.

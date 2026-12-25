@@ -99,6 +99,15 @@ struct FileSignature {
 struct Candidate {
     signature: Option<FileSignature>,
     unchanged_since: Instant,
+    // True while the file is only known from the scan made when the watcher
+    // started, i.e. nothing has written to it since.
+    existing: bool,
+}
+
+struct ExistingFile {
+    path: PathBuf,
+    signature: FileSignature,
+    scanned_at: Instant,
 }
 
 #[tauri::command]
@@ -504,11 +513,19 @@ async fn run_watcher(
     let mut candidates = HashMap::<PathBuf, Candidate>::new();
     let mut dispatched = HashSet::<PathBuf>::new();
     // An export can spend longer than the inactivity window preparing its first
-    // output. Start the auto-stop countdown only after a matching file has
-    // actually become stable, otherwise an empty watcher reports success before
-    // the exporter writes anything.
+    // output. Start the auto-stop countdown only after a new matching file has
+    // actually become stable, otherwise the watcher reports success before the
+    // exporter writes anything. Files that were already in the folder are
+    // uploaded but do not start the countdown.
     let mut last_detected_file = None;
     let mut stability_tick = tokio::time::interval(Duration::from_millis(250));
+    stability_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+    // The native watcher is already running, so a file created during this scan
+    // is reported by an event, by the scan, or by both, but never missed.
+    let existing_files = load_existing_files(app, &config);
+    tokio::pin!(existing_files);
+    let mut loading_existing = true;
 
     loop {
         let stop_notified = control.notify.notified();
@@ -519,6 +536,17 @@ async fn run_watcher(
         }
         tokio::select! {
             _ = &mut stop_notified => break,
+            files = &mut existing_files, if loading_existing => {
+                loading_existing = false;
+                for file in files? {
+                    // A native event is more recent than the scan, so keep it.
+                    candidates.entry(file.path).or_insert(Candidate {
+                        signature: Some(file.signature),
+                        unchanged_since: file.scanned_at,
+                        existing: true,
+                    });
+                }
+            }
             event = event_rx.recv() => {
                 match event {
                     Some(Ok(event)) if is_file_event(&event.kind) => {
@@ -530,6 +558,7 @@ async fn run_watcher(
                                 candidates.insert(path, Candidate {
                                     signature: None,
                                     unchanged_since: now,
+                                    existing: false,
                                 });
                             }
                         }
@@ -539,29 +568,40 @@ async fn run_watcher(
                     _ => {}
                 }
             }
-            _ = stability_tick.tick() => {
+            // New files wait until the existing ones are known, so that the
+            // existing ones are queued first.
+            _ = stability_tick.tick(), if !loading_existing => {
                 let now = Instant::now();
                 let mut stable = Vec::new();
                 candidates.retain(|path, candidate| {
+                    // Comparing once the delay has passed is enough to notice a
+                    // change, and avoids reading every file on every tick.
+                    if candidate.signature.is_some()
+                        && now.duration_since(candidate.unchanged_since) < config.settling_delay
+                    {
+                        return true;
+                    }
                     match file_signature(path) {
                         Ok(signature) => {
                             if candidate.signature != Some(signature) {
                                 candidate.signature = Some(signature);
                                 candidate.unchanged_since = now;
-                            } else if now.duration_since(candidate.unchanged_since) >= config.settling_delay {
-                                stable.push(path.clone());
-                                return false;
+                                candidate.existing = false;
+                                return true;
                             }
-                            true
+                            stable.push((path.clone(), signature, candidate.existing));
+                            false
                         }
                         Err(_) if !path.exists() => false,
                         Err(_) => true,
                     }
                 });
-                if !stable.is_empty() {
-                    last_detected_file = Some(now);
-                }
-                for path in stable {
+                sort_for_upload(&mut stable);
+                let detected_new_file = stable.iter().any(|(_, _, existing)| !existing);
+                for (path, _, _) in stable {
+                    if control.stop.load(Ordering::SeqCst) {
+                        break;
+                    }
                     dispatched.insert(path.clone());
                     if let Err(error) = task_engine::enqueue_watch_upload(
                         app.clone(),
@@ -574,6 +614,10 @@ async fn run_watcher(
                             .map_err(|database_error| database_error.to_string())?;
                         emit_watcher(app, &config.id);
                     }
+                }
+                // Queueing many files takes time, so count from the end of it.
+                if detected_new_file {
+                    last_detected_file = Some(Instant::now());
                 }
                 if should_auto_stop(
                     last_detected_file,
@@ -589,6 +633,117 @@ async fn run_watcher(
 
     drop(native);
     drain_and_finalize_watcher(app, &config, true).await
+}
+
+/// Finds the files that were in the folder before the watcher started and still
+/// have to be uploaded. Files already on Drive or already queued are left out,
+/// so restarting or restoring a watcher does not create duplicates.
+async fn load_existing_files(
+    app: &AppHandle,
+    config: &WatcherConfig,
+) -> Result<Vec<ExistingFile>, String> {
+    let root = config.local_path.clone();
+    let extensions = config.include_extensions.clone();
+    let files =
+        tauri::async_runtime::spawn_blocking(move || scan_existing_files(&root, &extensions))
+            .await
+            .map_err(|error| format!("cannot scan watch folder: {error}"))?;
+    if files.is_empty() {
+        return Ok(files);
+    }
+
+    // Read the queue before listing Drive: an upload that finishes in between
+    // is then still excluded.
+    let queued: HashSet<PathBuf> = app
+        .state::<Database>()
+        .list_recoverable_tasks()
+        .map_err(|error| error.to_string())?
+        .into_iter()
+        .filter(|task| {
+            task.watcher_id.as_deref() == Some(config.id.as_str())
+                && task.record.destination_path.as_deref() == Some(config.drive_folder_id.as_str())
+        })
+        .map(|task| PathBuf::from(task.record.source_path))
+        .collect();
+
+    let google = app.state::<GoogleService>();
+    let mut delay = FINALIZE_RETRY_INITIAL;
+    let uploaded = loop {
+        match google.folder_file_counts(&config.drive_folder_id).await {
+            Ok(uploaded) => break uploaded,
+            Err(error) if error.is_transient_network() => {
+                eprintln!(
+                    "FileForge watcher {} is waiting to list its Drive folder: {error}",
+                    config.id
+                );
+                tokio::time::sleep(delay).await;
+                delay = next_finalize_retry(delay);
+            }
+            Err(error) => return Err(error.to_string()),
+        }
+    };
+    Ok(files_to_upload(files, &queued, uploaded))
+}
+
+fn scan_existing_files(root: &Path, extensions: &HashSet<String>) -> Vec<ExistingFile> {
+    walkdir::WalkDir::new(root)
+        .into_iter()
+        .filter_map(|entry| match entry {
+            Ok(entry) => Some(entry.into_path()),
+            Err(error) => {
+                eprintln!("FileForge skipped an unreadable watch folder entry: {error}");
+                None
+            }
+        })
+        .filter(|path| is_included_file(path, extensions))
+        .filter_map(|path| {
+            let signature = file_signature(&path).ok()?;
+            Some(ExistingFile {
+                path,
+                signature,
+                scanned_at: Instant::now(),
+            })
+        })
+        .collect()
+}
+
+/// Uploads from subfolders share one Drive folder, so equal names are possible.
+/// Each remote file therefore accounts for only one local file.
+fn files_to_upload(
+    files: Vec<ExistingFile>,
+    queued: &HashSet<PathBuf>,
+    mut uploaded: HashMap<(String, u64), usize>,
+) -> Vec<ExistingFile> {
+    files
+        .into_iter()
+        .filter(|file| {
+            if queued.contains(&file.path) {
+                return false;
+            }
+            let Some(name) = file.path.file_name().and_then(|name| name.to_str()) else {
+                return true;
+            };
+            match uploaded.get_mut(&(name.to_owned(), file.signature.size)) {
+                Some(count) if *count > 0 => {
+                    *count -= 1;
+                    false
+                }
+                _ => true,
+            }
+        })
+        .collect()
+}
+
+/// Files that were already in the folder go first, then oldest to newest.
+fn sort_for_upload(files: &mut [(PathBuf, FileSignature, bool)]) {
+    files.sort_by(
+        |(path_a, signature_a, existing_a), (path_b, signature_b, existing_b)| {
+            existing_b
+                .cmp(existing_a)
+                .then_with(|| signature_a.modified.cmp(&signature_b.modified))
+                .then_with(|| path_a.cmp(path_b))
+        },
+    );
 }
 
 async fn drain_and_finalize_watcher(
@@ -887,6 +1042,73 @@ mod tests {
         std::fs::write(&path, b"first-second").expect("grow file");
         let second = file_signature(&path).expect("second signature");
         assert_ne!(first.size, second.size);
+    }
+
+    #[test]
+    fn existing_files_are_scanned_recursively_with_the_extension_filter() {
+        let directory = tempfile::tempdir().expect("temporary folder");
+        std::fs::create_dir(directory.path().join("day-1")).expect("create subfolder");
+        for name in ["one.jpg", "day-1/two.JPG", "notes.txt", "three.part"] {
+            std::fs::write(directory.path().join(name), b"image").expect("write file");
+        }
+        let mut names: Vec<_> =
+            scan_existing_files(directory.path(), &HashSet::from(["jpg".to_owned()]))
+                .into_iter()
+                .map(|file| file.path.file_name().unwrap().to_owned())
+                .collect();
+        names.sort();
+        assert_eq!(names, ["one.jpg", "two.JPG"]);
+    }
+
+    #[test]
+    fn existing_files_already_uploaded_or_queued_are_skipped() {
+        let file = |path: &str, size| ExistingFile {
+            path: PathBuf::from(path),
+            signature: FileSignature {
+                size,
+                modified: None,
+            },
+            scanned_at: Instant::now(),
+        };
+        let remaining = files_to_upload(
+            vec![
+                file("a/uploaded.jpg", 10),
+                file("b/uploaded.jpg", 10),
+                file("a/changed.jpg", 20),
+                file("a/queued.jpg", 30),
+                file("a/missing.jpg", 40),
+            ],
+            &HashSet::from([PathBuf::from("a/queued.jpg")]),
+            HashMap::from([
+                (("uploaded.jpg".to_owned(), 10), 1),
+                (("changed.jpg".to_owned(), 19), 1),
+            ]),
+        );
+        let paths: Vec<_> = remaining.into_iter().map(|file| file.path).collect();
+        assert_eq!(
+            paths,
+            ["b/uploaded.jpg", "a/changed.jpg", "a/missing.jpg"].map(PathBuf::from)
+        );
+    }
+
+    #[test]
+    fn existing_files_are_uploaded_before_new_ones_from_oldest_to_newest() {
+        let at = |seconds| FileSignature {
+            size: 1,
+            modified: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)),
+        };
+        let mut files = vec![
+            (PathBuf::from("new.jpg"), at(1), false),
+            (PathBuf::from("c.jpg"), at(5), true),
+            (PathBuf::from("b.jpg"), at(9), true),
+            (PathBuf::from("a.jpg"), at(9), true),
+        ];
+        sort_for_upload(&mut files);
+        let paths: Vec<_> = files.into_iter().map(|(path, _, _)| path).collect();
+        assert_eq!(
+            paths,
+            ["c.jpg", "a.jpg", "b.jpg", "new.jpg"].map(PathBuf::from)
+        );
     }
 
     #[test]
