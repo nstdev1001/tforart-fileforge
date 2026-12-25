@@ -104,6 +104,12 @@ struct Candidate {
     existing: bool,
 }
 
+struct ExistingFiles {
+    /// Whether the folder held any matching file, uploaded or not.
+    found_any: bool,
+    to_upload: Vec<ExistingFile>,
+}
+
 struct ExistingFile {
     path: PathBuf,
     signature: FileSignature,
@@ -513,10 +519,10 @@ async fn run_watcher(
     let mut candidates = HashMap::<PathBuf, Candidate>::new();
     let mut dispatched = HashSet::<PathBuf>::new();
     // An export can spend longer than the inactivity window preparing its first
-    // output. Start the auto-stop countdown only after a new matching file has
-    // actually become stable, otherwise the watcher reports success before the
-    // exporter writes anything. Files that were already in the folder are
-    // uploaded but do not start the countdown.
+    // output. Start the auto-stop countdown only once a matching file is known,
+    // otherwise an empty watcher reports success before the exporter writes
+    // anything. Files that were already in the folder count too, even when all
+    // of them are on Drive, so a finished folder does not keep the watcher open.
     let mut last_detected_file = None;
     let mut stability_tick = tokio::time::interval(Duration::from_millis(250));
     stability_tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -538,7 +544,11 @@ async fn run_watcher(
             _ = &mut stop_notified => break,
             files = &mut existing_files, if loading_existing => {
                 loading_existing = false;
-                for file in files? {
+                let existing = files?;
+                if existing.found_any {
+                    last_detected_file = Some(Instant::now());
+                }
+                for file in existing.to_upload {
                     // A native event is more recent than the scan, so keep it.
                     candidates.entry(file.path).or_insert(Candidate {
                         signature: Some(file.signature),
@@ -597,7 +607,7 @@ async fn run_watcher(
                     }
                 });
                 sort_for_upload(&mut stable);
-                let detected_new_file = stable.iter().any(|(_, _, existing)| !existing);
+                let detected_file = !stable.is_empty();
                 for (path, _, _) in stable {
                     if control.stop.load(Ordering::SeqCst) {
                         break;
@@ -616,7 +626,7 @@ async fn run_watcher(
                     }
                 }
                 // Queueing many files takes time, so count from the end of it.
-                if detected_new_file {
+                if detected_file {
                     last_detected_file = Some(Instant::now());
                 }
                 if should_auto_stop(
@@ -641,7 +651,7 @@ async fn run_watcher(
 async fn load_existing_files(
     app: &AppHandle,
     config: &WatcherConfig,
-) -> Result<Vec<ExistingFile>, String> {
+) -> Result<ExistingFiles, String> {
     let root = config.local_path.clone();
     let extensions = config.include_extensions.clone();
     let files =
@@ -649,7 +659,10 @@ async fn load_existing_files(
             .await
             .map_err(|error| format!("cannot scan watch folder: {error}"))?;
     if files.is_empty() {
-        return Ok(files);
+        return Ok(ExistingFiles {
+            found_any: false,
+            to_upload: files,
+        });
     }
 
     // Read the queue before listing Drive: an upload that finishes in between
@@ -682,7 +695,10 @@ async fn load_existing_files(
             Err(error) => return Err(error.to_string()),
         }
     };
-    Ok(files_to_upload(files, &queued, uploaded))
+    Ok(ExistingFiles {
+        found_any: true,
+        to_upload: files_to_upload(files, &queued, uploaded),
+    })
 }
 
 fn scan_existing_files(root: &Path, extensions: &HashSet<String>) -> Vec<ExistingFile> {

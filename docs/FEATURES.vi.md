@@ -164,7 +164,7 @@ flowchart TD
 ```
 
 - File `.tmp` và `.part` bị bỏ qua.
-- Đếm ngược 30 giây chỉ bắt đầu sau file mới ổn định đầu tiên, nên export chậm không làm việc theo dõi kết thúc sớm. File có sẵn không kích hoạt đếm ngược; nếu không còn file mới, hãy tự bấm dừng.
+- Đếm ngược 30 giây chỉ bắt đầu khi đã có file khớp định dạng, và tính lại từ đầu mỗi khi có file mới. Thư mục trống thì app vẫn chờ. Nếu thư mục đã có sẵn file, hãy bắt đầu theo dõi khi sắp export, vì app dừng sau 30 giây không có file mới.
 - File có sẵn mà thư mục Drive đã có (cùng tên và dung lượng) được bỏ qua, nên chạy lại không tạo bản trùng.
 - Việc theo dõi chưa xong được khôi phục sau khi khởi động lại app.
 

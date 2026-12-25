@@ -162,7 +162,7 @@ flowchart TD
 ```
 
 - `.tmp` and `.part` files are ignored.
-- The 30-second countdown starts only after the first new stable file, so a slow export will not end the watcher early. Existing files do not start it; if no new file is coming, stop the watcher yourself.
+- The 30-second countdown starts once there is a matching file, and restarts with each new one. In an empty folder the watcher keeps waiting. If the folder already has files, start watching when the export is about to write, because it stops after 30 seconds without a new file.
 - Existing files that are already in the Drive folder with the same name and size are skipped, so starting again does not create duplicates.
 - Unfinished watchers are restored after a restart.
 
